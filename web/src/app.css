@@ -194,3 +194,21 @@ kbd {
 	border-radius: 0.3rem;
 	padding: 0 0.3rem;
 }
+
+/*
+ * An app, not a page (user 2026-11-28): no text selection, Look Up, magnifier or long-press menu
+ * anywhere; only fields to type in (amounts, descriptions etc. can be copied from the editors) and
+ * what's marked `.copyable` (the pairing code, file paths) allow it.
+ */
+:root {
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+input,
+textarea,
+.copyable {
+	-webkit-user-select: text;
+	user-select: text;
+	-webkit-touch-callout: default;
+}

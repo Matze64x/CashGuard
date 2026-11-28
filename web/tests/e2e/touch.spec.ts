@@ -71,6 +71,8 @@ test('accounts, categories and recurring transactions open by tap and can be del
 });
 
 test('filtering, the due inbox, settings and devices are reachable by touch', async ({ page }) => {
+	// nothing adds history entries (an iOS edge swipe would go back through them)
+	const entries = await page.evaluate(() => history.length);
 	await page.getByRole('button', { name: /^Filter/ }).tap();
 	await expect(page.getByRole('dialog', { name: 'Filter' })).toBeVisible();
 	await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).tap();
@@ -95,11 +97,22 @@ test('filtering, the due inbox, settings and devices are reachable by touch', as
 	expect(await settingsButton.evaluate((b) => getComputedStyle(b).borderColor)).not.toBe(accent);
 	// no double-tap zoom (pinching still zooms)
 	expect(await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)).toBe('manipulation');
+	// an app, not a page: no text selection outside fields
+	const selectable = (selector: string) =>
+		page.locator(selector).first().evaluate((el) => {
+			const style = getComputedStyle(el) as CSSStyleDeclaration & { webkitUserSelect?: string };
+			return style.userSelect || style.webkitUserSelect;
+		});
+	expect(await selectable(':root')).toBe('none');
+	expect(await selectable('input[type="search"]')).not.toBe('none');
 	// the sync switch: tapping its text turns it on and off
 	await page.locator('header .sync').getByText('Sync off').tap();
 	await expect(page.getByRole('switch', { name: 'Sync' })).toBeChecked();
 	await page.locator('header .sync').tap();
 	await expect(page.getByRole('switch', { name: 'Sync' })).not.toBeChecked();
+	await page.getByRole('button', { name: /^Manage/ }).tap();
+	await page.getByRole('button', { name: 'Explore' }).tap();
+	expect(await page.evaluate(() => history.length)).toBe(entries);
 	// keyboard help isn't offered on a touch screen
 	await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveCount(0);
 });

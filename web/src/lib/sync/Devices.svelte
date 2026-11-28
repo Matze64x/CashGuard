@@ -388,7 +388,10 @@
 	.payload {
 		display: block;
 		overflow-wrap: anywhere;
+		/* (one tap selects all of it, to copy) */
+		-webkit-user-select: all;
 		user-select: all;
+		-webkit-touch-callout: default;
 	}
 	.pairing {
 		display: grid;

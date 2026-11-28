@@ -87,7 +87,7 @@
 			<h4>Backup file</h4>
 			<div class="backup">
 				{#if settings.backupPath}
-					<code class="path">{settings.backupPath}</code>
+					<code class="path copyable">{settings.backupPath}</code>
 					<div class="row">
 						<button type="button" onclick={() => void chooseBackup()}>Change…</button>
 						<button type="button" onclick={() => void workspace.setBackupPath(null)}>Turn off</button>
@@ -106,7 +106,7 @@
 				{#if where}
 					<p class="muted where">
 						{where.portable ? 'Data folder (portable):' : 'Data folder:'}
-						<code>{where.path}</code>
+						<code class="copyable">{where.path}</code>
 					</p>
 				{/if}
 			{/await}
