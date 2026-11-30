@@ -8,6 +8,7 @@
  */
 import { deepEqual } from './equal';
 import { byKey, merge, RECORD_KEYS, type MergeResult } from './merge';
+import type { SyncFormat } from 'keel/sync/types';
 import { FORMAT_VERSION, parseCashGuard, serializeCashGuard } from './format';
 import type { CashGuardData } from './model';
 
@@ -82,8 +83,7 @@ export function planImport(working: CashGuardData, theirs: CashGuardData): Impor
 
 /**
  * CashGuard's format for syncing between devices (keel/sync's `SyncFormat`): a plain object, so
- * end-to-end tests that play the other device in Node can pass it to `PeerSession` too. (Not typed
- * as `SyncFormat` here: core stays free of Keel's browser code; `createSync` checks it.)
+ * end-to-end tests that play the other device in Node can pass it to `PeerSession` too.
  * `version` is sent in `hello`: both devices must have the same, exactly.
  */
 export const syncFormat = {
@@ -96,4 +96,4 @@ export const syncFormat = {
 	},
 	summarize: summarizeChanges,
 	total: totalChanges,
-};
+} satisfies SyncFormat<CashGuardData, ChangeSummary>;
