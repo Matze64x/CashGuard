@@ -4,13 +4,11 @@
 	import { clock } from './lib/clock.svelte';
 	import DueInbox from './lib/DueInbox.svelte';
 	import ManageView from './lib/ManageView.svelte';
-	import { dueList, type RecurringDraft, type SyncReport } from './core';
+	import { dueList, syncFormat, type ChangeSummary, type RecurringDraft } from './core';
 	import ExploreView from './lib/ExploreView.svelte';
 	import ImportDialog from './lib/ImportDialog.svelte';
-	import { DesktopSync } from './lib/sync/desktop-sync.svelte';
-	import SyncSwitch from './lib/sync/SyncSwitch.svelte';
-	import { SyncManager } from './lib/sync/manager.svelte';
-	import { PhoneSync } from './lib/sync/phone-sync.svelte';
+	import { SyncManager, SyncSwitch, type SyncReport } from 'keel/sync';
+	import { startSync, syncNames } from './lib/sync';
 	import SettingsDialog from './lib/SettingsDialog.svelte';
 	import TransactionsView from './lib/TransactionsView.svelte';
 	import { settings } from './lib/settings.svelte';
@@ -27,7 +25,7 @@
 	const workspace = new Workspace();
 
 	/** What a sync brought in, e.g. "Synced with Desktop. Transactions: 3 added, 1 changed." */
-	function reportSync(report: SyncReport) {
+	function reportSync(report: SyncReport<ChangeSummary>) {
 		const kinds = [
 			['transactions', 'Transactions'],
 			['categories', 'Categories'],
@@ -41,16 +39,17 @@
 		});
 		notices.info(`Synced with ${report.peer.name}. ${lines.join(' ')}`);
 	}
-	const sync = workspace.isDesktop ? new DesktopSync(workspace, reportSync) : new PhoneSync(workspace, reportSync);
+	const sync = startSync(workspace, reportSync);
 
 	// end-to-end tests drive the sync through this (dev builds only; removed from production builds)
-	if (import.meta.env.DEV) Object.assign(window, { __cashguardTest: { workspace, SyncManager, notices, sync } });
+	if (import.meta.env.DEV) Object.assign(window, { __cashguardTest: { workspace, SyncManager, syncFormat, syncNames, notices, sync } });
 	let loadError = $state<string | null>(null);
 	$effect(() => {
 		const stop = workspace
 			.start()
 			.then(async (stopWorkspace) => {
-				// syncing starts once the data is loaded
+				// syncing starts once the data is loaded (the desktop's Rust side failing shows in
+				// `sync.problem`; a phone's or browser's start still throws if its storage fails)
 				const stopSync = await sync.start().catch((e: unknown) => {
 					notices.error(`Syncing can’t start: ${errorMessage(e)}`);
 					return () => {};

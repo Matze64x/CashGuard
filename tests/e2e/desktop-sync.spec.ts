@@ -8,7 +8,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { fileAction } from './app';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { addTransaction, cents, EMPTY_DATA, PeerSession, type CashGuardData, type CivilDate, type DeviceInfo, type StoredBase, type SyncMessage, type UtcSeconds } from '../../src/core';
+import { addTransaction, cents, EMPTY_DATA, type CashGuardData, type CivilDate, type UtcSeconds } from '../../src/core';
+import { PeerSession, type DeviceInfo, type StoredBase, type SyncMessage } from './keel-sync';
 
 const FIXTURE_PATH = fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url));
 const FIXTURE = readFileSync(FIXTURE_PATH, 'utf8');

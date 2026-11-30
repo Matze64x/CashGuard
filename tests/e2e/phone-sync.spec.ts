@@ -14,7 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { addTransaction, cents, parseCashGuard, PeerSession, type CashGuardData, type CivilDate, type StoredBase, type SyncMessage, type UtcSeconds } from '../../src/core';
+import { addTransaction, cents, parseCashGuard, type CashGuardData, type CivilDate, type UtcSeconds } from '../../src/core';
+import { PeerSession, type StoredBase, type SyncMessage } from './keel-sync';
 
 const ENDPOINT = fileURLToPath(new URL('../../src-tauri/target/debug/examples/sync_endpoint', import.meta.url));
 const FIXTURE = fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url));

@@ -9,21 +9,36 @@ import {
 	deleteTransaction,
 	EMPTY_DATA,
 	FORMAT_VERSION,
-	hashText,
-	PeerSession,
 	serializeCashGuard,
+	syncFormat,
 	updateTransaction,
 	type CashGuardData,
+	type ChangeSummary,
 	type CivilDate,
-	type DeviceInfo,
-	type StoredBase,
-	type SyncMessage,
-	type SyncReport,
-	type SyncStore,
 	type UtcSeconds,
 } from '../../src/core';
+import {
+	hashText,
+	PeerSession as KeelPeerSession,
+	type DeviceInfo,
+	type PeerSessionOptions,
+	type StoredBase as KeelStoredBase,
+	type SyncMessage,
+	type SyncReport as KeelSyncReport,
+	type SyncStore as KeelSyncStore,
+} from 'keel/sync/core';
 import { canonicalString } from '../../src/core/equal';
 import { randomDocument, randomEdit } from './random-data';
+
+// keel/sync's protocol with CashGuard's format and name
+type StoredBase = KeelStoredBase<CashGuardData>;
+type SyncStore = KeelSyncStore<CashGuardData>;
+type SyncReport = KeelSyncReport<ChangeSummary>;
+class PeerSession extends KeelPeerSession<CashGuardData, ChangeSummary> {
+	constructor(options: Omit<PeerSessionOptions<CashGuardData, ChangeSummary>, 'format' | 'appName'>) {
+		super({ ...options, format: syncFormat, appName: 'CashGuard' });
+	}
+}
 
 let clock = 1_000_000;
 const now = () => clock++ as UtcSeconds;

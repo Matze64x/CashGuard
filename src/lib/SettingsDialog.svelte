@@ -4,15 +4,15 @@
 	updates. Changes apply at once.
 -->
 <script lang="ts">
-	import { DATE_STYLES, formatDateAs, today, type DateStyle } from '../core';
+	import { DATE_STYLES, formatDateAs, today, type DateStyle, type UtcSeconds } from '../core';
+	import { formatDay } from './display';
 	import { attempt, displayKeys, Modal, Segmented } from 'keel/ui';
 	import { dataLocation, isDesktop } from 'keel/desktop';
 	import { files } from './desktop';
 	import { settings } from './settings.svelte';
 	import { APP_VERSION, updates } from './updates.svelte';
-	import type { DesktopSync } from './sync/desktop-sync.svelte';
-	import Devices from './sync/Devices.svelte';
-	import type { PhoneSync } from './sync/phone-sync.svelte';
+	import { Devices } from 'keel/sync';
+	import type { CashGuardSync } from './sync';
 	import type { Workspace } from './workspace.svelte';
 
 	let {
@@ -27,7 +27,7 @@
 		onclose,
 	}: {
 		workspace: Workspace;
-		sync: DesktopSync | PhoneSync;
+		sync: CashGuardSync;
 		/** The data isn't loaded (yet): no file actions */
 		busy: boolean;
 		/** The stored data couldn't be read: clearing it is the way out */
@@ -70,7 +70,7 @@
 		</select>
 		<p class="muted">These settings apply to this device only.</p>
 		<hr />
-		<Devices {sync} />
+		<Devices {sync} formatDate={(ms) => formatDay(Math.floor(ms / 1000) as UtcSeconds)} />
 		<hr />
 		<h3>Data</h3>
 		<div class="row">

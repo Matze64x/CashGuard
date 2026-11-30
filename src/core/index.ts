@@ -9,4 +9,3 @@ export * from './sync';
 export * from './edit';
 export * from './queries';
 export * from './recurring';
-export * from './peer-sync';

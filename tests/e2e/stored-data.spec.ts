@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { hashText } from '../../src/core';
+import { hashText } from './keel-sync';
 import { fileAction, openSettings } from './app';
 
 const FIXTURE = readFileSync(fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url)), 'utf8');
@@ -91,4 +91,19 @@ test('clearing deletes CashGuard’s data and bases, and nothing of other apps',
 	expect(keys).toContain('discipline-base-v1:peer-a');
 	expect(await inStore(page, `return store.get('discipline-base-v1:peer-a');`)).toEqual(OTHER_APP_BASE);
 	expect(await inStore<{ revision: number }>(page, `return store.get('cashguard-workspace-v2');`)).toMatchObject({ revision: 8, beforeImport: null });
+});
+
+test('a phone’s stored sync loads: its device, its pairings and when each device last synced', async ({ page }) => {
+	await page.goto('/');
+	await expect(page.getByText('No transactions yet')).toBeVisible();
+	const pcId = '00000000000000aa';
+	await inStore(page, `store.put(arg, 'cashguard-sync-v1');`, {
+		device: { id: '0123456789abcdef', name: 'Seeded phone' },
+		pairings: [{ pcId, name: 'Living room PC', token: 'secret', pairedAt: Date.UTC(2026, 9, 1), ip: '192.168.1.20', port: 50123, ufrag: 'ufrag', pass: 'pass', fingerprint: 'ab'.repeat(32) }],
+	});
+	await page.evaluate((pcId) => localStorage.setItem('cashguard-last-synced-v1', JSON.stringify({ [pcId]: Date.UTC(2026, 10, 2, 12) })), pcId);
+	await page.reload();
+	const settings = await openSettings(page);
+	await expect(settings.getByRole('listitem').filter({ hasText: 'Living room PC' })).toContainText('synced on 02.11.2026');
+	await expect(settings.getByLabel('Name', { exact: true })).toHaveValue('Seeded phone');
 });

@@ -6,10 +6,10 @@
  *
  * The storage keys, the base prefix and the channel are on the users' devices: never change them.
  */
+import { hashText } from 'keel/sync';
 import { Workspace as KeelWorkspace, type ImportCandidate as KeelImportCandidate } from 'keel/workspace';
 import {
 	EMPTY_DATA,
-	hashText,
 	nowUtcSeconds,
 	parseCashGuard,
 	planImport,

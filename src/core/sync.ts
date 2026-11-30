@@ -8,6 +8,7 @@
  */
 import { deepEqual } from './equal';
 import { byKey, merge, RECORD_KEYS, type MergeResult } from './merge';
+import { FORMAT_VERSION, parseCashGuard, serializeCashGuard } from './format';
 import type { CashGuardData } from './model';
 
 export const EMPTY_DATA: CashGuardData = Object.freeze({ categories: [], accounts: [], recurring: [], transactions: [] });
@@ -78,3 +79,21 @@ export function planImport(working: CashGuardData, theirs: CashGuardData): Impor
 		next: result.data,
 	};
 }
+
+/**
+ * CashGuard's format for syncing between devices (keel/sync's `SyncFormat`): a plain object, so
+ * end-to-end tests that play the other device in Node can pass it to `PeerSession` too. (Not typed
+ * as `SyncFormat` here: core stays free of Keel's browser code; `createSync` checks it.)
+ * `version` is sent in `hello`: both devices must have the same, exactly.
+ */
+export const syncFormat = {
+	version: FORMAT_VERSION,
+	parse: parseCashGuard,
+	serialize: serializeCashGuard,
+	merge: (base: CashGuardData | null, ours: CashGuardData, theirs: CashGuardData) => {
+		const r = merge(base, ours, theirs);
+		return { data: r.data, conflicts: r.conflicts.transactions.length + r.conflicts.categories.length + r.conflicts.accounts.length + r.conflicts.recurring.length };
+	},
+	summarize: summarizeChanges,
+	total: totalChanges,
+};

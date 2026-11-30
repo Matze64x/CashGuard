@@ -50,14 +50,21 @@ async function connect(a: Device, b: Device) {
 		await self.page.evaluate(
 			({ self, peer }) => {
 				const w = window as never as {
-					__cashguardTest: { workspace: unknown; SyncManager: new (...args: unknown[]) => { attach(c: unknown, phone: boolean): { receive(t: string): void; closed(): void } }; notices: { info(t: string): void } };
+					__cashguardTest: {
+						workspace: unknown;
+						syncFormat: unknown;
+						syncNames: unknown;
+						SyncManager: new (...args: unknown[]) => { attach(c: unknown, phone: boolean): { receive(t: string): void; closed(): void } };
+						notices: { info(t: string): void };
+					};
 					__receive?: Record<string, (t: string) => void>;
 					__inbox?: Record<string, string[]>;
 					__managers?: unknown[];
 				} & Record<string, (t: string) => Promise<void>>;
-				const { workspace, SyncManager, notices } = w.__cashguardTest;
-				const manager = new SyncManager(workspace, () => ({ id: self.id, name: self.id, kind: self.kind }), (r: { peer: { name: string } }) =>
-					notices.info(`Synced with ${r.peer.name}.`),
+				const { workspace, syncFormat, syncNames, SyncManager, notices } = w.__cashguardTest;
+				const manager = new SyncManager(
+					{ workspace, format: syncFormat, names: syncNames, report: (r: { peer: { name: string } }) => notices.info(`Synced with ${r.peer.name}.`) },
+					() => ({ id: self.id, name: self.id, kind: self.kind }),
 				);
 				// messages are passed on one after the other, in order
 				let chain = Promise.resolve();

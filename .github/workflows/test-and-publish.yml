@@ -14,7 +14,7 @@ concurrency:
 jobs:
   app:
     # (the same Keel commit as in package.json: it runs keel-test-e2e from node_modules)
-    uses: Matze64x/Keel/.github/workflows/app-test-and-publish.yml@21cb1147fd96ac662ec1a3579a4bae961fe2089f
+    uses: Matze64x/Keel/.github/workflows/app-test-and-publish.yml@88414593ffb4dc8cb78c00d9e3a037904f2912de
     with:
       env-prefix: CASHGUARD
     permissions:
