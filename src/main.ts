@@ -1,4 +1,6 @@
 import { mount } from 'svelte';
+import 'keel/ui/base.css';
+import 'keel/ui/desktop-first.css';
 import './app.css';
 import App from './App.svelte';
 

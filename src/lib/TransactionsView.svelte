@@ -26,12 +26,11 @@
 		type RecurringDraft,
 		type TransactionDraft,
 	} from '../core';
-	import { attempt, displayKeys, shortcuts, showError } from 'keel/ui';
+	import { attempt, displayKeys, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
 	import { formatDate, formatEuro, plural } from './display';
 	import { filter } from './filter.svelte';
 	import FilterBar from './FilterBar.svelte';
 	import TransactionEditor from './TransactionEditor.svelte';
-	import SelectableList from './ui/SelectableList.svelte';
 	import type { Workspace } from './workspace.svelte';
 
 	let {
@@ -231,6 +230,9 @@
 </section>
 
 <SelectableList
+	open="double-click"
+	showSelection={!touchFirst}
+	selectionBar={false}
 	bind:this={list}
 	bind:selected={selectedId}
 	bind:element={listElement}

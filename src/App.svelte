@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { displayKeys, errorMessage, notices, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
+	import { displayKeys, errorMessage, NoticeMessage, Notices, notices, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
 	import { tick } from 'svelte';
 	import { clock } from './lib/clock.svelte';
 	import DueInbox from './lib/DueInbox.svelte';
@@ -272,29 +272,19 @@
 	{/if}
 </main>
 
-<!-- floating, so a message coming or going never shifts the page -->
-<div class="notices">
+<Notices undo={{ available: !!workspace.undoLabel, run: undo, keys: 'Mod+z' }}>
 	{#if workspace.backupError}
-		<p class="notice error" role="alert">
-			<span>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</span>
-			<button class="dismiss" aria-label="Dismiss" title="Dismiss" onclick={() => (workspace.backupError = null)}>×</button>
-		</p>
+		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
 	{/if}
 	{#if updates.available && settings.updates === 'ask' && !updateDismissed}
-		<p class="notice" role="status">
-			<span>New version available.</span>
-			<button class="link" disabled={updates.busy} onclick={() => void updates.apply()}>{updates.updating ? 'Updating…' : 'Update'}</button>
-			<button class="dismiss" aria-label="Dismiss" title="Dismiss" onclick={() => (updateDismissed = true)}>×</button>
-		</p>
+		<NoticeMessage ondismiss={() => (updateDismissed = true)}>
+			New version available.
+			{#snippet actions()}
+				<button class="link" disabled={updates.busy} onclick={() => void updates.apply()}>{updates.updating ? 'Updating…' : 'Update'}</button>
+			{/snippet}
+		</NoticeMessage>
 	{/if}
-	{#each notices.list as n (n.id)}
-		<p class="notice" class:error={n.error} role={n.error ? 'alert' : 'status'}>
-			<span>{n.text}</span>
-			{#if n.undo && workspace.undoLabel}<button class="link" onclick={undo}>Undo{#if !touchFirst} <kbd>{displayKeys('Mod+z')}</kbd>{/if}</button>{/if}
-			<button class="dismiss" aria-label="Dismiss" title="Dismiss" onclick={() => notices.dismiss(n.id)}>×</button>
-		</p>
-	{/each}
-</div>
+</Notices>
 
 {#if shortcuts.helpOpen}
 	<ShortcutHelp onclose={() => (shortcuts.helpOpen = false)} />
@@ -444,14 +434,6 @@
 		width: 1.15rem;
 		height: 1.15rem;
 	}
-	.link {
-		border: none;
-		background: none;
-		color: var(--accent);
-		font-weight: 600;
-		min-height: 0;
-		padding: 0 0.4rem;
-	}
 	.notice {
 		margin: 0.75rem 0.75rem 0;
 		padding: 0.5rem 0.75rem;
@@ -462,47 +444,5 @@
 		background: none;
 		border: 1px solid var(--negative);
 		color: var(--negative);
-	}
-	.notices {
-		position: fixed;
-		z-index: 10;
-		left: 50%;
-		bottom: max(1rem, env(safe-area-inset-bottom));
-		transform: translateX(-50%);
-		width: min(36rem, calc(100vw - 1.5rem));
-		display: grid;
-		gap: 0.5rem;
-		/* only the messages take clicks, not the space between them */
-		pointer-events: none;
-	}
-	.notices .notice {
-		pointer-events: auto;
-		margin: 0;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.5rem 0.5rem 0.5rem 0.9rem;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.18);
-	}
-	.notices .notice > span {
-		flex: 1;
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	.notices .notice.error {
-		border-color: var(--negative);
-		background: var(--surface);
-	}
-	.dismiss {
-		flex: none;
-		min-height: 0;
-		padding: 0 0.5rem;
-		border: none;
-		background: none;
-		color: var(--muted);
-		font-size: 1.2rem;
-		line-height: 1.5;
 	}
 </style>

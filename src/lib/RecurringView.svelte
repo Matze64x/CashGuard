@@ -4,7 +4,7 @@
 	ones happens in the inbox (d).
 -->
 <script lang="ts">
-	import { attempt, displayKeys, shortcuts, showError, touchFirst } from 'keel/ui';
+	import { attempt, displayKeys, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
 	import {
 		addRecurring,
 		deleteRecurring,
@@ -20,7 +20,6 @@
 	import { formatDate, formatEuro, plural } from './display';
 	import RecurringEditor from './RecurringEditor.svelte';
 	import { describeSchedule } from './schedule';
-	import SelectableList from './ui/SelectableList.svelte';
 	import type { Workspace } from './workspace.svelte';
 
 	let {
@@ -141,6 +140,9 @@
 </div>
 
 <SelectableList
+	open="double-click"
+	showSelection={!touchFirst}
+	selectionBar={false}
 	bind:this={list}
 	bind:selected={selectedId}
 	bind:element={listElement}

@@ -4,10 +4,9 @@
 -->
 <script lang="ts">
 	import { addAccount, deleteAccount, sumCents, totalAmount, updateAccount, type Account, type Cents, type Id } from '../core';
-	import { attempt, displayKeys, Modal, shortcuts, showError } from 'keel/ui';
+	import { attempt, displayKeys, Modal, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
 	import { formatDay, formatEuro } from './display';
 	import AmountInput from './ui/AmountInput.svelte';
-	import SelectableList from './ui/SelectableList.svelte';
 	import type { Workspace } from './workspace.svelte';
 
 	let {
@@ -111,6 +110,9 @@
 </div>
 
 <SelectableList
+	open="double-click"
+	showSelection={!touchFirst}
+	selectionBar={false}
 	bind:this={list}
 	bind:selected={selectedKey}
 	bind:element={listElement}

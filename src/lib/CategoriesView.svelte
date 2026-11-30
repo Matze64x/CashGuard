@@ -1,10 +1,9 @@
 <!-- Categories: add, rename, recolor, delete (only unused ones). In the focused list, Enter edits and Delete deletes. -->
 <script lang="ts">
 	import { addCategory, categoryUsage, deleteCategory, describeUse, updateCategory, type Category, type Id } from '../core';
-	import { attempt, Modal, shortcuts, showError } from 'keel/ui';
+	import { attempt, Modal, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
 	import { CATEGORY_COLORS } from './palette';
 	import ColorPicker from './ui/ColorPicker.svelte';
-	import SelectableList from './ui/SelectableList.svelte';
 	import type { Workspace } from './workspace.svelte';
 
 	let {
@@ -116,6 +115,9 @@
 </div>
 
 <SelectableList
+	open="double-click"
+	showSelection={!touchFirst}
+	selectionBar={false}
 	bind:this={list}
 	bind:selected={selectedId}
 	bind:element={listElement}
