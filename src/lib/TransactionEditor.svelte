@@ -26,12 +26,11 @@
 	import { clock } from './clock.svelte';
 	import { formatEuro } from './display';
 	import { findAccount, settings } from './settings.svelte';
-	import { displayKeys, shortcuts } from './shortcuts.svelte';
+	import { displayKeys, Modal, shortcuts } from 'keel/ui';
 	import AmountInput from './ui/AmountInput.svelte';
 	import DateInput from './ui/DateInput.svelte';
 	import CategoryPicker from './ui/CategoryPicker.svelte';
 	import DescriptionInput from './ui/DescriptionInput.svelte';
-	import Modal from './ui/Modal.svelte';
 
 	let {
 		data,

@@ -1,4 +1,6 @@
 :root {
+	/* the least height of something to tap (Keel's components use it): bigger on touch screens */
+	--tap: 2.25rem;
 	/* light: white and cyan (the user's choice); dark below: black and neon */
 	--bg: #f4f7f9;
 	--surface: #ffffff;
@@ -211,4 +213,10 @@ textarea,
 	-webkit-user-select: text;
 	user-select: text;
 	-webkit-touch-callout: default;
+}
+
+@media (hover: none) and (pointer: coarse) {
+	:root {
+		--tap: 2.75rem;
+	}
 }

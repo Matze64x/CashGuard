@@ -4,12 +4,9 @@
 -->
 <script lang="ts">
 	import { addAccount, deleteAccount, sumCents, totalAmount, updateAccount, type Account, type Cents, type Id } from '../core';
-	import { attempt } from './attempt';
-	import { showError } from './notices.svelte';
+	import { attempt, displayKeys, Modal, shortcuts, showError } from 'keel/ui';
 	import { formatDay, formatEuro } from './display';
-	import { displayKeys, shortcuts } from './shortcuts.svelte';
 	import AmountInput from './ui/AmountInput.svelte';
-	import Modal from './ui/Modal.svelte';
 	import SelectableList from './ui/SelectableList.svelte';
 	import type { Workspace } from './workspace.svelte';
 

@@ -7,7 +7,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import type { UtcSeconds } from '../../core';
 	import { formatDay } from '../display';
-	import { errorMessage } from '../errors';
+	import { errorMessage } from 'keel/ui';
 	import { DesktopSync, type PairingQr } from './desktop-sync.svelte';
 	import { parsePairingCode } from './pairing-code';
 	import type { PhoneSync } from './phone-sync.svelte';

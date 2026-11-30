@@ -1,22 +1,18 @@
 <script lang="ts">
-	import { touchFirst } from './lib/pointer';
+	import { displayKeys, errorMessage, notices, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
 	import { tick } from 'svelte';
 	import { clock } from './lib/clock.svelte';
 	import DueInbox from './lib/DueInbox.svelte';
 	import ManageView from './lib/ManageView.svelte';
 	import { dueList, type RecurringDraft, type SyncReport } from './core';
-	import { errorMessage } from './lib/errors';
 	import ExploreView from './lib/ExploreView.svelte';
 	import ImportDialog from './lib/ImportDialog.svelte';
-	import { notices } from './lib/notices.svelte';
 	import { DesktopSync } from './lib/sync/desktop-sync.svelte';
 	import SyncSwitch from './lib/sync/SyncSwitch.svelte';
 	import { SyncManager } from './lib/sync/manager.svelte';
 	import { PhoneSync } from './lib/sync/phone-sync.svelte';
 	import SettingsDialog from './lib/SettingsDialog.svelte';
-	import { displayKeys, shortcuts } from './lib/shortcuts.svelte';
 	import TransactionsView from './lib/TransactionsView.svelte';
-	import ShortcutHelp from './lib/ui/ShortcutHelp.svelte';
 	import { settings } from './lib/settings.svelte';
 	import { updates } from './lib/updates.svelte';
 	import { Workspace, type ImportCandidate } from './lib/workspace.svelte';

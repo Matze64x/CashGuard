@@ -3,7 +3,7 @@
  * Only call these when `isDesktop` is true; the Tauri modules are loaded on demand, so the browser
  * build doesn't need them.
  */
-import { errorMessage } from './errors';
+import { errorMessage } from 'keel/ui';
 
 export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 

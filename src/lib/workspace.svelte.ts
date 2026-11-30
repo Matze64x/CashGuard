@@ -26,7 +26,7 @@ import {
 	type UtcSeconds,
 } from '../core';
 import * as desktop from './desktop';
-import { errorMessage } from './errors';
+import { errorMessage } from 'keel/ui';
 import { saveFile } from './files';
 import { settings } from './settings.svelte';
 import { deleteBase, loadBase, loadWorkspace, requestPersistentStorage, saveWorkspace, StaleWorkspaceError, watchWorkspace, type StoredBaseText, type StoredSnapshot } from './storage';

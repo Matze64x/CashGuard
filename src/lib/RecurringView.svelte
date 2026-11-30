@@ -4,7 +4,7 @@
 	ones happens in the inbox (d).
 -->
 <script lang="ts">
-	import { touchFirst } from './pointer';
+	import { attempt, displayKeys, shortcuts, showError, touchFirst } from 'keel/ui';
 	import {
 		addRecurring,
 		deleteRecurring,
@@ -16,13 +16,10 @@
 		type Recurring,
 		type RecurringDraft,
 	} from '../core';
-	import { attempt } from './attempt';
-	import { showError } from './notices.svelte';
 	import { clock } from './clock.svelte';
 	import { formatDate, formatEuro, plural } from './display';
 	import RecurringEditor from './RecurringEditor.svelte';
 	import { describeSchedule } from './schedule';
-	import { displayKeys, shortcuts } from './shortcuts.svelte';
 	import SelectableList from './ui/SelectableList.svelte';
 	import type { Workspace } from './workspace.svelte';
 

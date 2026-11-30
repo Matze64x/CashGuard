@@ -9,7 +9,7 @@
 	first; the wheel, pinching or the slider zoom.
 -->
 <script lang="ts">
-	import { touchFirst } from '../pointer';
+	import { Segmented, touchFirst } from 'keel/ui';
 	import type { EChartsType } from 'echarts/core';
 	import { untrack } from 'svelte';
 	import {
@@ -32,7 +32,6 @@
 		onSide,
 	} from '../../core';
 	import { categoryColor, categoryLabel, describePeriod, formatDate, formatEuro, formatMonth, plural } from '../display';
-	import Segmented from '../ui/Segmented.svelte';
 	import { clock } from '../clock.svelte';
 	import { filter } from '../filter.svelte';
 	import type { Workspace } from '../workspace.svelte';

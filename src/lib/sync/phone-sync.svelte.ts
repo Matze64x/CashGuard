@@ -6,7 +6,7 @@
  */
 import { get, set, update } from 'idb-keyval';
 import type { DeviceInfo, SyncReport } from '../../core';
-import { errorMessage } from '../errors';
+import { errorMessage } from 'keel/ui';
 import type { Workspace } from '../workspace.svelte';
 import { SyncManager } from './manager.svelte';
 import type { PairingCode, PcAddress } from './pairing-code';

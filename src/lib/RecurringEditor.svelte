@@ -27,7 +27,7 @@
 	import DateInput from './ui/DateInput.svelte';
 	import CategoryPicker from './ui/CategoryPicker.svelte';
 	import DescriptionInput from './ui/DescriptionInput.svelte';
-	import Modal from './ui/Modal.svelte';
+	import { Modal } from 'keel/ui';
 
 	let {
 		data,

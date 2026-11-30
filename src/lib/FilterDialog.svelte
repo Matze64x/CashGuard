@@ -6,7 +6,7 @@
 	import { compareIds, formatAmount, NO_CATEGORY, parseAmount, periodPresets, today, type Cents, type CivilDate, type Id, type Kind } from '../core';
 	import { filter } from './filter.svelte';
 	import DateInput from './ui/DateInput.svelte';
-	import Modal from './ui/Modal.svelte';
+	import { Modal } from 'keel/ui';
 	import type { Workspace } from './workspace.svelte';
 
 	let { workspace, onclose }: { workspace: Workspace; onclose: () => void } = $props();

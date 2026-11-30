@@ -26,12 +26,10 @@
 		type RecurringDraft,
 		type TransactionDraft,
 	} from '../core';
-	import { attempt } from './attempt';
-	import { showError } from './notices.svelte';
+	import { attempt, displayKeys, shortcuts, showError } from 'keel/ui';
 	import { formatDate, formatEuro, plural } from './display';
 	import { filter } from './filter.svelte';
 	import FilterBar from './FilterBar.svelte';
-	import { displayKeys, shortcuts } from './shortcuts.svelte';
 	import TransactionEditor from './TransactionEditor.svelte';
 	import SelectableList from './ui/SelectableList.svelte';
 	import type { Workspace } from './workspace.svelte';

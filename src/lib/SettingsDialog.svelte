@@ -5,16 +5,13 @@
 -->
 <script lang="ts">
 	import { DATE_STYLES, formatDateAs, today, type DateStyle } from '../core';
-	import { attempt } from './attempt';
+	import { attempt, displayKeys, Modal, Segmented } from 'keel/ui';
 	import { chooseFileToSave, dataLocation, isDesktop } from './desktop';
 	import { settings } from './settings.svelte';
-	import { displayKeys } from './shortcuts.svelte';
-	import Segmented from './ui/Segmented.svelte';
 	import { APP_VERSION, updates } from './updates.svelte';
 	import type { DesktopSync } from './sync/desktop-sync.svelte';
 	import Devices from './sync/Devices.svelte';
 	import type { PhoneSync } from './sync/phone-sync.svelte';
-	import Modal from './ui/Modal.svelte';
 	import type { Workspace } from './workspace.svelte';
 
 	let {

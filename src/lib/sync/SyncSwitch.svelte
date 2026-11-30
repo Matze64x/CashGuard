@@ -3,8 +3,7 @@
 	(off, on, how many devices are connected, or a problem; details on hover and in Settings).
 -->
 <script lang="ts">
-	import { errorMessage } from '../errors';
-	import { showError } from '../notices.svelte';
+	import { errorMessage, showError } from 'keel/ui';
 	import { DesktopSync } from './desktop-sync.svelte';
 	import type { PhoneSync } from './phone-sync.svelte';
 

@@ -1,12 +1,9 @@
 <!-- Categories: add, rename, recolor, delete (only unused ones). In the focused list, Enter edits and Delete deletes. -->
 <script lang="ts">
 	import { addCategory, categoryUsage, deleteCategory, describeUse, updateCategory, type Category, type Id } from '../core';
-	import { attempt } from './attempt';
-	import { showError } from './notices.svelte';
+	import { attempt, Modal, shortcuts, showError } from 'keel/ui';
 	import { CATEGORY_COLORS } from './palette';
-	import { shortcuts } from './shortcuts.svelte';
 	import ColorPicker from './ui/ColorPicker.svelte';
-	import Modal from './ui/Modal.svelte';
 	import SelectableList from './ui/SelectableList.svelte';
 	import type { Workspace } from './workspace.svelte';
 

@@ -16,12 +16,11 @@
 		type Id,
 		type TransactionDraft,
 	} from '../core';
-	import { attempt } from './attempt';
+	import { attempt, Modal } from 'keel/ui';
 	import { clock } from './clock.svelte';
 	import DueEntry from './DueEntry.svelte';
 	import { formatDate, formatEuro, plural } from './display';
 	import { describeSchedule } from './schedule';
-	import Modal from './ui/Modal.svelte';
 	import type { Workspace } from './workspace.svelte';
 
 	let { workspace, notify, onclose }: { workspace: Workspace; notify: (text: string, undo?: boolean) => void; onclose: () => void } = $props();

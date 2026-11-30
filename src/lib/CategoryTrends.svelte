@@ -8,12 +8,11 @@
 	the breakdown.
 -->
 <script lang="ts">
-	import { touchFirst } from './pointer';
+	import { Segmented, touchFirst } from 'keel/ui';
 	import { addMonths, categoryTotalsOverTime, chartPeriod, monthOf, monthsBetween, ofSide, projection, projectionBasis, yearOf, type Cents, type CivilDate, type Id, type Side, type Transaction, categorySides, onSide } from '../core';
 	import { clock } from './clock.svelte';
 	import { formatEuro, formatMonth } from './display';
 	import { rowTarget } from './rows.svelte';
-	import Segmented from './ui/Segmented.svelte';
 	import type { Workspace } from './workspace.svelte';
 
 	let {

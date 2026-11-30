@@ -8,7 +8,7 @@
 	import { categoryLabel, describeAmountRange, describePeriod } from './display';
 	import { filter } from './filter.svelte';
 	import FilterDialog from './FilterDialog.svelte';
-	import { shortcuts } from './shortcuts.svelte';
+	import { shortcuts } from 'keel/ui';
 	import type { Workspace } from './workspace.svelte';
 
 	let {

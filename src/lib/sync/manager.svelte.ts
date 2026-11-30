@@ -5,7 +5,7 @@
  * authenticated connections.
  */
 import { PeerSession, totalChanges, type DeviceInfo, type SyncReport } from '../../core';
-import { errorMessage } from '../errors';
+import { errorMessage } from 'keel/ui';
 import type { Workspace } from '../workspace.svelte';
 
 /** An open, authenticated connection to another device, carrying text messages in order */

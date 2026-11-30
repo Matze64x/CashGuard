@@ -28,7 +28,7 @@
 	import { describePeriod, formatDate, formatEuro, plural } from './display';
 	import { filter } from './filter.svelte';
 	import FilterBar from './FilterBar.svelte';
-	import Segmented from './ui/Segmented.svelte';
+	import { Segmented } from 'keel/ui';
 	import type { Workspace } from './workspace.svelte';
 
 	let {
