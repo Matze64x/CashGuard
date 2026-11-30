@@ -287,7 +287,7 @@
 	{#if updates.available && settings.updates === 'ask' && !updateDismissed}
 		<p class="notice" role="status">
 			<span>New version available.</span>
-			<button class="link" disabled={updates.busy} onclick={() => void updates.apply()}>Update</button>
+			<button class="link" disabled={updates.busy} onclick={() => void updates.apply()}>{updates.updating ? 'Updating…' : 'Update'}</button>
 			<button class="dismiss" aria-label="Dismiss" title="Dismiss" onclick={() => (updateDismissed = true)}>×</button>
 		</p>
 	{/if}

@@ -117,7 +117,7 @@
 		{#if updates.supported}
 			<div class="row">
 				{#if updates.available}
-					<button type="button" class="primary" disabled={updates.busy} onclick={() => void updates.apply()}>Update</button>
+					<button type="button" class="primary" disabled={updates.busy} onclick={() => void updates.apply()}>{updates.updating ? 'Updating…' : 'Update'}</button>
 					<span class="muted status">New version available.</span>
 				{:else}
 					<button type="button" disabled={updates.busy} onclick={() => void updates.check()}>Check for updates</button>

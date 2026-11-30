@@ -21,10 +21,20 @@ import { POLICY_KEY, type UpdatePolicy } from './update-policy';
 const CHECK_EVERY_MS = 60 * 60 * 1000;
 /** How long "Update" waits for the new version to download and install */
 const INSTALL_TIMEOUT_MS = 60_000;
+/** How often "Update" asks again meanwhile: right after a release, the server (a CDN) may still
+ * have the old service worker for a while although version.json is new already */
+const RETRY_EVERY_MS = 3000;
+/** How long after the new version is active the page reloads anyway, without a controller change */
+const SWITCH_FALLBACK_MS = 3000;
 
 export const APP_VERSION = __APP_VERSION__;
 
-/** Resolves with the registration's waiting worker once there is one (null after `timeout` ms) */
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+
+/**
+ * Resolves with the registration's waiting worker once there is one; null after `timeout` ms, or as
+ * soon as an install fails (a download broke off: worth asking again at once) while none is installing.
+ */
 function waitingWorker(registration: ServiceWorkerRegistration, timeout: number): Promise<ServiceWorker | null> {
 	return new Promise((resolve) => {
 		const done = (worker: ServiceWorker | null) => {
@@ -33,10 +43,17 @@ function waitingWorker(registration: ServiceWorkerRegistration, timeout: number)
 			registration.removeEventListener('updatefound', onFound);
 			resolve(worker);
 		};
-		const check = () => registration.waiting && done(registration.waiting);
-		const onFound = () => registration.installing?.addEventListener('statechange', check);
+		const check = () => {
+			if (registration.waiting) done(registration.waiting);
+		};
+		const watch = (worker: ServiceWorker | null) =>
+			worker?.addEventListener('statechange', () => {
+				check();
+				if (worker.state === 'redundant' && !registration.installing && !registration.waiting) done(null);
+			});
+		const onFound = () => watch(registration.installing);
 		registration.addEventListener('updatefound', onFound);
-		registration.installing?.addEventListener('statechange', check);
+		watch(registration.installing);
 		// (also catches a worker that installed before we listened)
 		const poll = setInterval(check, 500);
 		const timer = setTimeout(() => done(null), timeout);
@@ -51,6 +68,8 @@ class Updates {
 	available = $state(false);
 	/** Checking or updating right now */
 	busy = $state(false);
+	/** Updating right now (after "Update": downloading, then switching) */
+	updating = $state(false);
 	/** When the last successful check finished (ms), or null */
 	checked = $state<number | null>(null);
 	failure = $state<string | null>(null);
@@ -120,17 +139,28 @@ class Updates {
 		const registration = this.#registration;
 		if (!this.supported || this.busy || !registration) return;
 		this.busy = true;
+		this.updating = true;
 		this.failure = null;
 		try {
 			if (!registration.waiting) {
 				await this.#savePolicy(true);
-				await registration.update();
-				if (!(await waitingWorker(registration, INSTALL_TIMEOUT_MS))) throw new Error('the new version didn’t arrive. Try again later.');
+				// asks until it's there: the server may still have the old service worker for a while
+				// after a release, and a download can break off (each refused or failed try is gone)
+				const deadline = Date.now() + INSTALL_TIMEOUT_MS;
+				while (!registration.waiting) {
+					const left = deadline - Date.now();
+					if (left <= 0) throw new Error('the new version didn’t arrive. Try again later.');
+					const tried = Date.now();
+					await registration.update().catch(() => undefined);
+					// (a failed try ends early: still at most one every RETRY_EVERY_MS, each may download the whole app)
+					if (!(await waitingWorker(registration, Math.min(left, RETRY_EVERY_MS)))) await sleep(tried + RETRY_EVERY_MS - Date.now());
+				}
 			}
 			if (!(await this.#switch())) throw new Error('no new version to switch to.');
 		} catch (e) {
 			this.failure = `Can’t update: ${e instanceof Error ? e.message : String(e)}`;
 			this.busy = false;
+			this.updating = false;
 		}
 	}
 
@@ -155,7 +185,9 @@ class Updates {
 			check();
 		});
 		const controlling = new Promise<void>((resolve) => navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true }));
-		void Promise.all([activated, controlling]).then(() => window.location.reload());
+		// (a page the old version never controlled, e.g. the first session after installing, sees no
+		// controllerchange: then shortly after the activation)
+		void Promise.race([Promise.all([activated, controlling]), activated.then(() => sleep(SWITCH_FALLBACK_MS))]).then(() => window.location.reload());
 		waiting.postMessage({ type: 'SKIP_WAITING' });
 		return true;
 	}
