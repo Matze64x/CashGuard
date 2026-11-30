@@ -167,6 +167,7 @@ test('a month of the savings plan: four times the amount and Enter', async ({ pa
 	// a month of it due: 22.11., 01.12., 08.12. and 15.12. (the rent's backlog waits)
 	await page.clock.setFixedTime(new Date('2026-12-16T12:00:00'));
 	await page.reload();
+	await waitForApp(page);
 	await page.keyboard.press('d');
 	const dialog = inbox(page);
 	await dialog.getByRole('button', { name: /Savings plan \(ETF\)/ }).click();
