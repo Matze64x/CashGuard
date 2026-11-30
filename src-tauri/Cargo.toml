@@ -13,25 +13,10 @@ crate-type = ["rlib"]
 tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
-log = "0.4"
 tauri = { version = "2.12.7", features = [] }
-tauri-plugin-log = "2"
+# (Tauri resolves capability permissions only from direct dependencies: the dialog plugin stays here)
 tauri-plugin-dialog = "2"
-tauri-plugin-single-instance = "2"
-str0m = { version = "0.25", default-features = false, features = ["rust-crypto"] }
-serde_json = "1"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
-gethostname = "1"
-sha2 = "0.10"
-getrandom = "0.3"
-serde = { version = "1", features = ["derive"] }
-rustls = { version = "0.23.46", default-features = false, features = ["std", "aws_lc_rs"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
-tokio = { version = "1.54.1", features = ["net", "io-util", "time", "macros", "rt", "sync"] }
-mdns-sd = { version = "0.22.0", features = ["async"] }
-
-[dev-dependencies]
-tempfile = "3"
+keel = { git = "https://github.com/Matze64x/Keel", rev = "fde128ac6737b46a89081b40975da9341c4ae40a", features = ["sync"] }
 
 # small downloads: the Linux version doesn't bundle its browser engine, so the program is most of it
 [profile.release]

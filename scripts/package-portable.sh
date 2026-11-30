@@ -1,7 +1,7 @@
 #!/bin/sh
 # Packs the portable Linux version after `npm run tauri build`: the program plus an empty
 # `CashGuard-data` folder next to it, which makes the app keep all its data there (see
-# src-tauri/src/data_dir.rs). It uses the system's WebKitGTK 4.1 (package webkit2gtk-4.1 on Arch,
+# Keel's desktop shell, `portable_dir` in src-tauri/src/lib.rs). It uses the system's WebKitGTK 4.1 (package webkit2gtk-4.1 on Arch,
 # libwebkit2gtk-4.1-0 on Debian/Ubuntu). Writes src-tauri/target/release/bundle/portable/*.tar.gz.
 set -eu
 cd "$(dirname "$0")/.."
