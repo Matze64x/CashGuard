@@ -256,7 +256,7 @@ test('pairing with another PC: both compare the code, then it is listed', async 
 	await expect(onNetwork).toContainText('Laptop');
 });
 
-test('other PCs can pair only while Settings is open; their code shows there, and cancelling tells them', async ({ page }) => {
+test('other PCs can pair only while Settings is open; their code shows there, and canceling tells them', async ({ page }) => {
 	await turnOn(page);
 	const dialog = await openDevices(page);
 	await expect.poll(async () => (await fake(page)).calls.filter((c) => c.startsWith('allowed')).at(-1)).toBe('allowed true');
@@ -267,11 +267,11 @@ test('other PCs can pair only while Settings is open; their code shows there, an
 	await expect(pairing).toBeHidden();
 	await expect.poll(async () => (await fake(page)).calls).toContain('cancel');
 
-	// the other side cancelling shows why
+	// the other side canceling shows why
 	await emit(page, 'sync-pc-pairing', { state: 'code', code: '111 222', peerId: LAPTOP_ID, peerName: 'Laptop', incoming: true });
 	await expect(pairing).toBeVisible();
-	await emit(page, 'sync-pc-pairing', { state: 'failed', reason: 'Cancelled on Laptop.' });
-	await expect(dialog.getByRole('alert')).toHaveText('Cancelled on Laptop.');
+	await emit(page, 'sync-pc-pairing', { state: 'failed', reason: 'Canceled on Laptop.' });
+	await expect(dialog.getByRole('alert')).toHaveText('Canceled on Laptop.');
 });
 
 test('another PC syncs with this one both ways (here as the client: the lower id merges)', async ({ page }) => {

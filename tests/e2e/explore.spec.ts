@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
 const chart = (page: Page) => page.getByRole('region', { name: 'Timeline' }).locator('svg').first();
 
 /**
- * The labelled months on the chart's x axis ("Oct 26"; narrow charts label only some months), with
+ * The labeled months on the chart's x axis ("Oct 26"; narrow charts label only some months), with
  * the month's full name and the horizontal center of its column
  */
 async function monthLabels(page: Page): Promise<{ name: string; x: number }[]> {

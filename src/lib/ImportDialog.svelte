@@ -92,7 +92,7 @@
 		{/if}
 		<p class="hint">You can undo the import afterwards.</p>
 		<div class="buttons">
-			<!-- with warnings, cancelling is the suggested action (and has the focus) -->
+			<!-- with warnings, canceling is the suggested action (and has the focus) -->
 			<!-- svelte-ignore a11y_autofocus -->
 			<button class:primary={warnings.length > 0} onclick={onclose} autofocus>Cancel</button>
 			<button class:primary={warnings.length === 0} class:danger={warnings.length > 0} onclick={onapply}>Import</button>

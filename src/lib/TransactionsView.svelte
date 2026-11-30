@@ -396,7 +396,7 @@
 		color: var(--muted);
 	}
 	.category {
-		/* its own color, toned towards the text so it stays readable in light and dark */
+		/* its own color, toned toward the text so it stays readable in light and dark */
 		color: color-mix(in oklab, var(--category) 65%, var(--text));
 		font-weight: 500;
 		display: block;

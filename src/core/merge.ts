@@ -25,7 +25,7 @@
  *
  * Afterwards:
  * - a top-level transaction whose id is now a sub-transaction of a merged group (one side moved it
- *   into the group) is dropped in favour of the group, and reported
+ *   into the group) is dropped in favor of the group, and reported
  * - a category that was deleted but is still used by a merged transaction or recurring transaction
  *   is restored, and reported
  *

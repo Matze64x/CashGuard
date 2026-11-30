@@ -16,7 +16,7 @@ export const CATEGORY_COLORS: readonly string[] = [
 	'#8E24AAFF', // purple
 	'#D81B60FF', // pink
 	'#6D4C41FF', // brown
-	'#757575FF', // grey
-	'#546E7AFF', // blue grey
+	'#757575FF', // gray
+	'#546E7AFF', // blue gray
 	'#212121FF', // black
 ];

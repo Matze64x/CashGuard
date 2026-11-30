@@ -251,7 +251,7 @@ describe('two devices', () => {
 		const again = new Link(pc, phone, true);
 		await run(again);
 		expect(again.errors).toEqual([]);
-		// without a common base the deletion can't be told from a new record: kept (errs towards keeping data)
+		// without a common base the deletion can't be told from a new record: kept (errs toward keeping data)
 		expect(phone.descriptions()).toEqual(['a', 'b']);
 		same(pc, phone);
 	});

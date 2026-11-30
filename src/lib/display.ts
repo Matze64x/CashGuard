@@ -60,7 +60,7 @@ export function categoryLabel(id: Id, category: { name: string } | undefined): s
 	return category.name || '(unnamed)';
 }
 
-/** A category's color for display; "no category" (or an unknown one) is grey */
+/** A category's color for display; "no category" (or an unknown one) is gray */
 export function categoryColor(category: { color: string } | undefined): string {
 	return category?.color ?? '#9E9E9EFF';
 }

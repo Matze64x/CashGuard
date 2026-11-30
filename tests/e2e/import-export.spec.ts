@@ -100,7 +100,7 @@ test('an empty file changes nothing', async ({ page }, testInfo) => {
 	await expect(page.getByText('46 transactions')).toBeVisible();
 });
 
-test('a file with nothing in common is flagged and cancelling is suggested', async ({ page }, testInfo) => {
+test('a file with nothing in common is flagged and canceling is suggested', async ({ page }, testInfo) => {
 	await page.goto('/');
 	await importFile(page, FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
@@ -174,7 +174,7 @@ test('clear data: asks first, deletes everything here, with no undo; not while s
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByText('46 transactions')).toBeVisible();
 
-	// cancelled: nothing happens
+	// canceled: nothing happens
 	let settings = await openSettings(page);
 	await settings.getByRole('button', { name: 'Clear data…' }).click();
 	const confirm = page.getByRole('dialog', { name: 'Clear data?' });

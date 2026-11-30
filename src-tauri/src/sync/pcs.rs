@@ -98,7 +98,7 @@ pub enum PairingEvent {
     Code { code: String, peer_id: String, peer_name: String, incoming: bool },
     #[serde(rename_all = "camelCase")]
     Done { peer_id: String, peer_name: String },
-    /// Ended without pairing; the reason is empty if this side cancelled
+    /// Ended without pairing; the reason is empty if this side canceled
     Failed { reason: String },
 }
 
@@ -1106,7 +1106,7 @@ async fn confirm<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
             },
             message = received.recv() => match message.flatten() {
                 Some(m) if text(&m, "t") == "confirm" => theirs = true,
-                Some(m) if text(&m, "t") == "cancel" => break Err(format!("Cancelled on {peer_name}.")),
+                Some(m) if text(&m, "t") == "cancel" => break Err(format!("Canceled on {peer_name}.")),
                 Some(_) => {}
                 None => break Err(format!("The connection to {peer_name} ended.")),
             },
@@ -1253,7 +1253,7 @@ mod tests {
     }
 
     #[test]
-    fn cancelling_on_one_side_ends_the_pairing_on_both() {
+    fn canceling_on_one_side_ends_the_pairing_on_both() {
         let rt = runtime();
         let a = Pc::start(&rt, "000000000000000a", "Alpha");
         let b = Pc::start(&rt, "000000000000000b", "Beta");
@@ -1263,7 +1263,7 @@ mod tests {
         b.code();
         b.net.cancel_pairing();
         let reason = a.wait(|e| match e { PcEvent::Pairing(PairingEvent::Failed { reason }) => Some(reason), _ => None });
-        assert_eq!(reason, "Cancelled on Beta.");
+        assert_eq!(reason, "Canceled on Beta.");
         assert_eq!(b.wait(|e| match e { PcEvent::Pairing(PairingEvent::Failed { reason }) => Some(reason), _ => None }), "");
         assert!(a.state.lock().unwrap().pcs.is_empty() && b.state.lock().unwrap().pcs.is_empty());
         // a new attempt works (once the least time between attempts passed)

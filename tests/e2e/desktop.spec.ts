@@ -168,7 +168,7 @@ test('import with a preview, and export where the user chooses', async ({ page }
 	await expect((await openSettings(page)).getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 });
 
-test('a cancelled dialog changes nothing', async ({ page }) => {
+test('a canceled dialog changes nothing', async ({ page }) => {
 	await onFake(page, 'fake.dialogPath = null');
 	await fileAction(page, 'Import');
 	await fileAction(page, 'Export');

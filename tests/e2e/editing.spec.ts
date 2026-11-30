@@ -225,7 +225,7 @@ test('the Manage tab: each list takes the keys only while it has the focus', asy
 	await expect(page.getByRole('dialog', { name: 'Edit category' })).toBeVisible();
 });
 
-test('cancelling keeps the scroll position, and switching sections moves the focus there', async ({ page }) => {
+test('canceling keeps the scroll position, and switching sections moves the focus there', async ({ page }) => {
 	await page.setViewportSize({ width: 1000, height: 600 });
 	await importFixture(page);
 	// (scrolled directly: mobile WebKit has no mouse wheel)

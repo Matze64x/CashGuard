@@ -216,7 +216,7 @@
 	const busy = $derived(!workspace.ready || loadError !== null);
 </script>
 
-<!-- iOS greys out files for a strict filter on some versions, so text files are allowed too -->
+<!-- iOS grays out files for a strict filter on some versions, so text files are allowed too -->
 <input type="file" accept=".json,application/json,text/plain" hidden bind:this={fileInput} onchange={onFileChosen} />
 
 <header>

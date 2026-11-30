@@ -20,7 +20,7 @@
  * - If the client's base changed while a round was under way (its data was cleared), it drops the
  *   result and starts another round.
  * - If the base the client names isn't the merger's (one side lost or never had it), the merge
- *   runs without a base: nothing counts as deleted, both sides are combined. That errs towards
+ *   runs without a base: nothing counts as deleted, both sides are combined. That errs toward
  *   keeping data. If the client sent no data then, the merger asks for it (`resend`).
  * - If the client's data changed while the round was under way, its new edits are merged on top of
  *   the result (three-way: what it sent, what it has now, the result), and another round follows.
