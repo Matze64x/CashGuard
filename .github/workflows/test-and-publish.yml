@@ -26,27 +26,23 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
-        working-directory: web
       - run: npm run check
-        working-directory: web
       - run: npm test
-        working-directory: web
       # Firefox and WebKit (as on the iPhone) in Playwright's Docker image, exactly as run locally
-      # (npm run test:e2e); also builds the app as published (web/dist-pages) and tests that build
+      # (npm run test:e2e); also builds the app as published (dist-pages) and tests that build
       - run: sh scripts/test-e2e.sh
-        working-directory: web
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: playwright-results
-          path: web/tests/e2e-results/
+          path: tests/e2e-results/
           retention-days: 7
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: web/dist-pages
+          path: dist-pages
 
   desktop:
     name: Desktop app (Rust tests)
@@ -57,7 +53,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: package-lock.json
       # from https://v2.tauri.app/start/prerequisites/ (Debian/Ubuntu)
       - name: Install Tauri's system libraries
         run: >-
@@ -65,11 +61,10 @@ jobs:
           libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       # the Rust build embeds the built web app
       - run: npm ci && npm run build
-        working-directory: web
       - run: cargo test
-        working-directory: web/src-tauri
+        working-directory: src-tauri
       - run: cargo clippy --all-targets -- -D warnings
-        working-directory: web/src-tauri
+        working-directory: src-tauri
 
   # only the web app's tests gate publishing: a desktop (Rust) problem shouldn't keep fixes from the phone
   publish:

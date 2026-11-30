@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: package-lock.json
       # from https://v2.tauri.app/start/prerequisites/ (Debian/Ubuntu)
       - name: Install Tauri's system libraries
         run: >-
@@ -34,16 +34,14 @@ jobs:
           libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - run: rustup update stable && rustup default stable
       - run: npm ci
-        working-directory: web
       - run: sh scripts/desktop.sh packages
-        working-directory: web
       - uses: actions/upload-artifact@v7
         with:
           name: cashguard-linux
           path: |
-            web/src-tauri/target/release/bundle/deb/*.deb
-            web/src-tauri/target/release/bundle/portable/*.tar.gz
-            web/src-tauri/target/release/bundle/installer/*.sh
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/portable/*.tar.gz
+            src-tauri/target/release/bundle/installer/*.sh
           retention-days: 30
 
   windows:
@@ -55,16 +53,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: rustup update stable && rustup default stable
       - run: npm ci
-        working-directory: web
       - run: npm run tauri build -- --bundles nsis
-        working-directory: web
       # the program alone runs too (Tauri links everything in); the folder next to it makes it portable
       - name: Pack the portable version
         shell: pwsh
-        working-directory: web
         run: |
           $version = node -p "require('./src-tauri/tauri.conf.json').version"
           $dir = "src-tauri/target/release/bundle/portable/CashGuard_${version}_x64-portable"
@@ -76,6 +71,6 @@ jobs:
         with:
           name: cashguard-windows
           path: |
-            web/src-tauri/target/release/bundle/nsis/*-setup.exe
-            web/src-tauri/target/release/bundle/portable/*.zip
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/portable/*.zip
           retention-days: 30
