@@ -6,7 +6,8 @@
 <script lang="ts">
 	import { DATE_STYLES, formatDateAs, today, type DateStyle } from '../core';
 	import { attempt, displayKeys, Modal, Segmented } from 'keel/ui';
-	import { chooseFileToSave, dataLocation, isDesktop } from './desktop';
+	import { dataLocation, isDesktop } from 'keel/desktop';
+	import { files } from './desktop';
 	import { settings } from './settings.svelte';
 	import { APP_VERSION, updates } from './updates.svelte';
 	import type { DesktopSync } from './sync/desktop-sync.svelte';
@@ -52,7 +53,7 @@
 		await attempt(
 			(text) => (failure = text),
 			async () => {
-				const path = await chooseFileToSave('Back up to', settings.backupPath ?? 'cashguard-backup.json');
+				const path = await files.chooseFileToSave('Back up to', settings.backupPath ?? (await files.suggestedBackupPath()));
 				if (path) await workspace.setBackupPath(path);
 			},
 		);

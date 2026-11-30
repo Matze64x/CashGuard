@@ -3,7 +3,8 @@
  * fake Tauri backend: an in-memory "disk" (kept in sessionStorage, so it survives reloads like a
  * real disk), file dialogs that return a configured path, and a window whose closing the test
  * requests like the user would. Matches @tauri-apps/api 2.x's IPC (invoke, transformCallback,
- * plugin:event|listen, plugin:dialog|open/save/message, plugin:window|destroy).
+ * plugin:event|listen, plugin:dialog|open/save/message, plugin:path|resolve_directory/join,
+ * plugin:window|destroy).
  */
 import { expect, test, type Page } from '@playwright/test';
 import { fileAction, openSettings } from './app';
@@ -23,6 +24,8 @@ interface Fake {
 	/** The answer to the next "replace?" question */
 	replace: boolean;
 	asked: string[];
+	/** The paths the save dialogs suggested */
+	suggested: string[];
 	fire(event: string): void;
 	save(): void;
 }
@@ -42,13 +45,21 @@ async function installFakeTauri(page: Page) {
 				destroyed: false,
 				replace: true,
 				asked: [] as string[],
+				suggested: [] as string[],
 				...(stored ? JSON.parse(stored) : {}),
 				fire: (event: string) => listeners.forEach((name, id) => name === event && callbacks[id]?.({ event, id, payload: null })),
 				save: () => sessionStorage.setItem('fake', JSON.stringify(fake)),
 			};
 			const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
 				'plugin:dialog|open': () => fake.dialogPath,
-				'plugin:dialog|save': () => fake.dialogPath,
+				'plugin:dialog|save': ({ options }) => {
+					fake.suggested.push((options as { defaultPath: string }).defaultPath);
+					fake.save();
+					return fake.dialogPath;
+				},
+				// (any directory: the documents folder)
+				'plugin:path|resolve_directory': () => '/home/user/Documents',
+				'plugin:path|join': ({ paths }) => (paths as string[]).join('/'),
 				// `ask` (Yes/No buttons)
 				'plugin:dialog|message': ({ message }) => {
 					fake.asked.push(message as string);
@@ -183,6 +194,15 @@ test('the backup file: written when chosen, after changes, and when the window c
 	expect(await transactionsIn(page, BACKUP)).toBe(48);
 	// the original file was only read
 	expect((await fakeState(page)).writes.filter((p) => p === FILE)).toEqual([]);
+});
+
+test('a new backup file is suggested in the documents folder; a chosen one where it is', async ({ page }) => {
+	await importFile(page);
+	await chooseBackup(page);
+	await page.getByRole('button', { name: 'Settings' }).click();
+	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Change…' }).click();
+	await expect.poll(async () => (await fakeState(page)).suggested.length).toBe(2);
+	expect((await fakeState(page)).suggested).toEqual(['/home/user/Documents/cashguard-backup.json', BACKUP]);
 });
 
 test('a failing backup shows, and the next change tries again', async ({ page }) => {
