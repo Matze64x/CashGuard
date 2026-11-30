@@ -30,3 +30,6 @@ tests/e2e-results/
 playwright-report/
 dist-pages
 dist-update
+
+# Claude Code: instructions, task logs, scratchpad (local only)
+/.claude
