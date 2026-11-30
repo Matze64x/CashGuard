@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { fileAction } from './app';
 import { fileURLToPath } from 'node:url';
 
-const PUBLISHED = 'http://localhost:5299/CashGuard/';
+const PUBLISHED = 'http://localhost:5421/CashGuard/';
 const FIXTURE = fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url));
 
 test('the installed app works offline, with its data', async ({ page, context }) => {

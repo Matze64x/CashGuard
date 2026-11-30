@@ -12,7 +12,7 @@ test.describe.configure({ mode: 'serial', timeout: 90_000 });
 let server = '';
 let PUBLISHED = '';
 test.beforeEach(async ({ request }, testInfo) => {
-	server = `http://127.0.0.1:${testInfo.project.name === 'iphone' ? 5399 : 5398}`;
+	server = `http://127.0.0.1:${testInfo.project.name === 'iphone' ? 5429 : 5428}`;
 	PUBLISHED = `${server}/CashGuard/`;
 	await request.get(`${server}/publish/first`);
 });
@@ -77,7 +77,7 @@ test('“Manual”: a new version waits until Update, then takes over', async ({
 		const registration = await navigator.serviceWorker.ready;
 		for (let i = 0; i < 3; i++) {
 			await registration.update().catch(() => undefined);
-			await new Promise((r) => setTimeout(r, 1000));
+			await new Promise((r) => setTimeout(r, 500));
 		}
 		return registration.waiting === null && registration.installing === null;
 	});
@@ -103,9 +103,9 @@ test('manual: Update tapped while the server still has the old service worker (j
 	await openPublished(page);
 	const settings = await openSettings(page);
 	await settings.getByText('Manual').click();
-	// version.json is new at once, sw.js only 10 s later (well after Update is tapped: else the test
-	// passes without the retrying)
-	await page.request.get(`${server}/publish/next/lag/10000`);
+	// version.json is new at once, sw.js only 4 s later (after Update is tapped, at most 2 s from
+	// now: else the test passes without the retrying)
+	await page.request.get(`${server}/publish/next/lag/4000`);
 	// (the app may notice the new version by itself first: the button then says Update)
 	await settings
 		.getByRole('button', { name: 'Check for updates' })

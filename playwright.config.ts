@@ -13,21 +13,22 @@ export default defineConfig({
 	retries: process.env['CI'] ? 1 : 0,
 	// 127.0.0.1, not localhost: on pages from the IPv6 loopback ([::1], what "localhost" resolves to
 	// for Vite) Firefox gathers no WebRTC candidates, so the phone sync test couldn't connect
-	use: { baseURL: 'http://127.0.0.1:5199', trace: 'retain-on-failure' },
+	use: { baseURL: 'http://127.0.0.1:5420', trace: 'retain-on-failure' },
 	webServer: [
-		{ command: 'npx vite --port 5199 --strictPort --host 127.0.0.1', url: 'http://127.0.0.1:5199', reuseExistingServer: false },
+		{ command: 'npx vite --port 5420 --strictPort --host 127.0.0.1', url: 'http://127.0.0.1:5420', reuseExistingServer: false },
 		// the published build, for what only exists there (service worker, manifest, base path)
 		{
-			command: 'export CASHGUARD_BASE=/CashGuard/ && npx vite build --outDir dist-pages && npx vite preview --outDir dist-pages --port 5299 --strictPort',
-			url: 'http://localhost:5299/CashGuard/',
+			command: 'export CASHGUARD_BASE=/CashGuard/ && npx vite build --outDir dist-pages && npx vite preview --outDir dist-pages --port 5421 --strictPort',
+			url: 'http://localhost:5421/CashGuard/',
 			reuseExistingServer: false,
 		},
-		// two published builds of different versions, for updates (Keel's update-server.mjs): one
-		// server per project (5398 Firefox, 5399 iPhone), since publishing switches a whole server
+		// two published builds of different versions, for updates (Keel's keel-update-server): one
+		// server per project (5428 Firefox, 5429 iPhone), since publishing switches a whole server.
+		// (Each of the user's apps has its own ports, 54x0–54x9, so their tests can run at once.)
 		{
 			command:
-				'export CASHGUARD_BASE=/CashGuard/ && npx vite build --outDir dist-update/first --emptyOutDir && CASHGUARD_VERSION_SUFFIX=next npx vite build --outDir dist-update/next --emptyOutDir && (node node_modules/keel/src/updates/update-server.mjs 5399 /CashGuard/ dist-update & node node_modules/keel/src/updates/update-server.mjs 5398 /CashGuard/ dist-update)',
-			url: 'http://127.0.0.1:5398/CashGuard/',
+				'export CASHGUARD_BASE=/CashGuard/ && npx vite build --outDir dist-update/first --emptyOutDir && CASHGUARD_VERSION_SUFFIX=next npx vite build --outDir dist-update/next --emptyOutDir && (npx keel-update-server 5429 /CashGuard/ dist-update & npx keel-update-server 5428 /CashGuard/ dist-update)',
+			url: 'http://127.0.0.1:5428/CashGuard/',
 			reuseExistingServer: false,
 		},
 	],
