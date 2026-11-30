@@ -1,6 +1,5 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { execSync } from 'node:child_process';
-import type { Plugin } from 'vite';
+import { appVersion } from 'keel/updates/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
@@ -8,41 +7,17 @@ import { defineConfig } from 'vitest/config';
 // app) serves it at the root. The deploy workflow sets CASHGUARD_BASE.
 const base = process.env['CASHGUARD_BASE'] ?? '/';
 
-/**
- * The app's version: the day and commit it was built from, e.g. "2026-11-25 92e6f68". Builds in
- * Docker (the tests, and CI's published build) have no git: `scripts/test-e2e.sh` passes it in.
- */
-function appVersion(): string {
-	if (process.env['CASHGUARD_VERSION']) return process.env['CASHGUARD_VERSION'];
-	try {
-		return execSync('git log -1 --format="%cd %h" --date=format:%Y-%m-%d', { encoding: 'utf8' }).trim();
-	} catch {
-		return 'unknown';
-	}
-}
-// (a suffix marks a second build for the update tests, see playwright.config.ts)
-const version = [appVersion(), process.env['CASHGUARD_VERSION_SUFFIX']].filter(Boolean).join(' ');
-
-/** Writes version.json, which the installed app fetches to see whether a newer version is out */
-function versionFile(): Plugin {
-	return {
-		name: 'cashguard-version-file',
-		apply: 'build',
-		generateBundle() {
-			this.emitFile({ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ version })}\n` });
-		},
-	};
-}
-
 // https://vite.dev/config/
 export default defineConfig({
 	base,
-	define: { __APP_VERSION__: JSON.stringify(version) },
 	// ECharts is a chunk of its own (~600 kB), loaded when the first chart is shown
 	build: { chunkSizeWarningLimit: 700 },
 	plugins: [
 		svelte(),
-		versionFile(),
+		// the version (__APP_VERSION__, version.json) from git, or CASHGUARD_VERSION (passed in by
+		// scripts/test-e2e.sh: Docker has no git; + _SUFFIX: a second build for the update tests);
+		// also keeps Keel out of the dev server's pre-bundling
+		appVersion('CASHGUARD'),
 		// installable web app that works offline; the service worker is registered by
 		// `updates.svelte.ts` (only in browsers, not in the desktop app)
 		VitePWA({

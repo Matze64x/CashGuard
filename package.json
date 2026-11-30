@@ -28,16 +28,14 @@
     "typescript": "~6.0.3",
     "vite": "^8.3.6",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^5.1.1",
-    "workbox-core": "^7.4.1",
-    "workbox-precaching": "^7.4.1",
-    "workbox-routing": "^7.4.1"
+    "vitest": "^5.1.1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-dialog": "^2.8.4",
     "echarts": "^6.1.0",
     "idb-keyval": "^6.3.0",
-    "jsqr": "^1.4.0"
+    "jsqr": "^1.4.0",
+    "keel": "github:Matze64x/Keel#719744fca242c05c285c257c7fce2455101d4215"
   }
 }

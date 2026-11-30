@@ -9,5 +9,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["src/sw/**/*.ts", "src/lib/update-policy.ts"]
+  "include": ["src/sw/**/*.ts", "src/lib/update-key.ts"]
 }
