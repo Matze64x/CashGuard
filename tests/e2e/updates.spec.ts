@@ -103,12 +103,13 @@ test('manual: Update tapped while the server still has the old service worker (j
 	await openPublished(page);
 	const settings = await openSettings(page);
 	await settings.getByText('Manual').click();
-	// version.json is new at once, sw.js only 5 s later
-	await page.request.get(`${server}/publish/next/lag/5000`);
+	// version.json is new at once, sw.js only 10 s later (well after Update is tapped: else the test
+	// passes without the retrying)
+	await page.request.get(`${server}/publish/next/lag/10000`);
 	// (the app may notice the new version by itself first: the button then says Update)
 	await settings
 		.getByRole('button', { name: 'Check for updates' })
-		.click({ timeout: 5000 })
+		.click({ timeout: 2000 })
 		.catch(() => undefined);
 	await expect(settings).toContainText('New version available.');
 	await page.evaluate(() => Object.assign(window, { beforeUpdate: true }));
