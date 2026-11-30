@@ -15,7 +15,7 @@ export default defineConfig({
 	plugins: [
 		svelte(),
 		// the version (__APP_VERSION__, version.json) from git, or CASHGUARD_VERSION (passed in by
-		// scripts/test-e2e.sh: Docker has no git; + _SUFFIX: a second build for the update tests);
+		// keel-test-e2e: Docker has no git; + _SUFFIX: a second build for the update tests);
 		// also keeps Keel out of the dev server's pre-bundling
 		appVersion('CASHGUARD'),
 		// installable web app that works offline, with Keel's service worker setup (src/sw/sw.ts; none
