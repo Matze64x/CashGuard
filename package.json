@@ -36,6 +36,6 @@
     "echarts": "^6.1.0",
     "idb-keyval": "^6.3.0",
     "jsqr": "^1.4.0",
-    "keel": "github:Matze64x/Keel#6994dce06c6a23b84d2a93feb15c0bbf6a925396"
+    "keel": "github:Matze64x/Keel#e5ec643daed92176ac031f139f4d3fc43f7fbab4"
   }
 }
