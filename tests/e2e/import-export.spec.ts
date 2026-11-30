@@ -238,7 +238,10 @@ test('stored data the app can no longer read (an old format) can be cleared to s
 	const settings = await openSettings(page);
 	await expect(settings.getByRole('button', { name: 'Import' })).toBeDisabled();
 	await settings.getByRole('button', { name: 'Clear data…' }).click();
+	// (the app restarts on the cleared data: wait for that, so the checks don't have to cover it)
+	const reloaded = page.waitForEvent('load');
 	await page.getByRole('dialog', { name: 'Clear data?' }).getByRole('button', { name: 'Clear data' }).click();
+	await reloaded;
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	// and it works again
