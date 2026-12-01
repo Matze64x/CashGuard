@@ -2,8 +2,8 @@
  * Filtering and aggregation for exploring the data: what the list, the summaries and the charts
  * show. Pure functions, so the views stay thin and everything here is unit-tested.
  *
- * A group (a transaction split into parts) counts as one transaction with its own date, category,
- * description and total: the parts are details that only show when the transaction is opened.
+ * Callers pass the transactions as the statistics count them (`counted` in `links.ts`: linked
+ * transactions with their share of their link's net), so everything here works on those amounts.
  *
  * Income or expense goes by category, not by sign (the user's rule): a category whose amounts add
  * up to less than zero is an expense category, so a positive amount in it (a refund, a per diem for

@@ -21,6 +21,7 @@ test('a long list: only rows near the screen exist, and keys reach both ends', a
 			Description: i % 7 === 0 ? `Purchase ${i} with a rather long description that wraps on narrow screens` : `Purchase ${i}`,
 			Added: '21.11.2026 10:00:00',
 			Edited: '21.11.2026 10:00:00',
+			Link: '',
 		};
 	});
 	const file = testInfo.outputPath('large.json');

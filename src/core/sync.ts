@@ -34,7 +34,7 @@ function keyed(data: CashGuardData) {
 	} as const satisfies { [K in keyof typeof RECORD_KEYS]: Map<string, unknown> };
 }
 
-/** What changed from `before` to `after`, counted per record (a group counts as one record). */
+/** What changed from `before` to `after`, counted per record. */
 export function summarizeChanges(before: CashGuardData | null, after: CashGuardData): ChangeSummary {
 	const [b, a] = [keyed(before ?? EMPTY_DATA), keyed(after)];
 	const count = (bm: Map<string, unknown>, am: Map<string, unknown>): ChangeCounts => ({

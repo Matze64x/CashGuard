@@ -9,15 +9,17 @@ import {
 	deleteAccount,
 	deleteCategory,
 	deleteTransaction,
-	draftTotal,
 	EditError,
 	lastUseOf,
+	linkedWith,
+	linkTransactions,
 	NO_CATEGORY,
 	parseCashGuard,
 	serializeCashGuard,
 	sortNewestFirst,
 	suggestDescriptions,
 	toDraft,
+	unlinkTransaction,
 	updateAccount,
 	updateCategory,
 	updateTransaction,
@@ -59,36 +61,64 @@ describe('transactions', () => {
 		expect(updateTransaction(updated, id, toDraft(updated.transactions[0]!), at(400))).toBe(updated);
 	});
 
-	it('groups: the sum is computed, new subs get ids, unchanged subs keep their stamps', () => {
-		const sub = (description: string, amount: number) => ({ date: '2026-03-01' as CivilDate, description, categoryId: NO_CATEGORY, amount: cents(amount) });
-		const { data, id } = addTransaction(empty, draft({ subTransactions: [sub('Food', -800), sub('Soap', -200)] }), at(100));
-		const group = data.transactions[0]!;
-		expect(group.amount).toBe(-1000);
-		expect(new Set([group.id, ...group.subTransactions!.map((s) => s.id)]).size).toBe(3);
+	it('links: one link per transaction, stamped; the last one left alone is unlinked', () => {
+		let data = empty;
+		const ids: Id[] = [];
+		for (const amount of [-100, -200, 150, -50]) {
+			const added = addTransaction(data, draft({ amount: cents(amount) }), at(100));
+			data = added.data;
+			ids.push(added.id);
+		}
+		const [a, b, c, d] = ids as [Id, Id, Id, Id];
+		data = linkTransactions(data, a, b, at(200));
+		// c isn't linked: it joins a's link
+		data = linkTransactions(data, c, a, at(300));
+		const link = linkedWith(data, a);
+		expect(link.map((t) => t.id).sort()).toEqual([a, b, c].sort());
+		expect(new Set(link.map((t) => t.link)).size).toBe(1);
+		// stamped when its link changed (a's didn't change the second time)
+		expect(data.transactions.find((t) => t.id === c)!.edited).toBe(300);
+		expect(data.transactions.find((t) => t.id === a)!.edited).toBe(200);
+		// linking again changes nothing
+		expect(linkTransactions(data, b, c, at(400))).toBe(data);
+		expect(() => linkTransactions(data, a, a, at(400))).toThrow(EditError);
 
-		// change one sub, add another
-		const subs = toDraft(group).subTransactions!.map((s) => (s.description === 'Soap' ? { ...s, amount: cents(-300) } : s));
-		const updated = updateTransaction(data, id, { ...toDraft(group), subTransactions: [...subs, sub('Deposit', 25)] }, at(500)).transactions[0]!;
-		expect(updated.amount).toBe(-1075);
-		const byName = Object.fromEntries(updated.subTransactions!.map((s) => [s.description, s]));
-		expect(byName['Food']!.edited).toBe(100);
-		expect(byName['Soap']!.edited).toBe(500);
-		expect(byName['Deposit']).toMatchObject({ added: 500, edited: 500 });
-		// the merge relies on this
-		expect(updated.edited).toBeGreaterThanOrEqual(Math.max(...updated.subTransactions!.map((s) => s.edited)));
+		// d (and a new e) in a link of their own; then c moves from a's link to d's
+		const e = addTransaction(data, draft(), at(500));
+		data = linkTransactions(e.data, d, e.id, at(510));
+		data = linkTransactions(data, d, c, at(520));
+		expect(linkedWith(data, d).map((t) => t.id).sort()).toEqual([c, d, e.id].sort());
+		expect(linkedWith(data, a).map((t) => t.id).sort()).toEqual([a, b].sort());
+		data = unlinkTransaction(data, e.id, at(530));
+
+		// unlinking b leaves a alone: both unlinked
+		data = unlinkTransaction(data, b, at(600));
+		expect(data.transactions.find((t) => t.id === a)!.link).toBeNull();
+		expect(data.transactions.find((t) => t.id === b)!.link).toBeNull();
+		// deleting d leaves c alone: unlinked
+		data = deleteTransaction(data, d, at(700));
+		expect(data.transactions.find((t) => t.id === c)).toMatchObject({ link: null, edited: 700 });
+		// one that isn't linked joins the other's link
+		data = linkTransactions(data, a, b, at(800));
+		data = linkTransactions(data, c, b, at(810));
+		expect(linkedWith(data, a).map((t) => t.id).sort()).toEqual([a, b, c].sort());
+		expect(isValidFile(data)).toBe(true);
 	});
 
-	it('converts between transaction and group, keeping the id', () => {
-		const { data, id } = addTransaction(empty, draft(), at(100));
-		const asGroup = updateTransaction(data, id, draft({ subTransactions: [{ ...draft(), amount: cents(-5) }] }), at(200));
-		expect(asGroup.transactions[0]).toMatchObject({ id, amount: -5 });
-		const back = updateTransaction(asGroup, id, draft(), at(300));
-		expect(back.transactions[0]!.subTransactions).toBeUndefined();
+	it('editing a linked transaction keeps its link; a copy is not linked', () => {
+		const first = addTransaction(empty, draft(), at(100));
+		const second = addTransaction(first.data, draft(), at(100));
+		const linked = linkTransactions(second.data, first.id, second.id, at(200));
+		const link = linked.transactions[0]!.link;
+		const updated = updateTransaction(linked, first.id, draft({ amount: cents(-1) }), at(300));
+		expect(updated.transactions.find((t) => t.id === first.id)!.link).toBe(link);
+		const copy = addTransaction(updated, toDraft(updated.transactions[0]!), at(400));
+		expect(copy.data.transactions.find((t) => t.id === copy.id)!.link).toBeNull();
 	});
 
 	it('deletes', () => {
 		const { data, id } = addTransaction(empty, draft(), at(100));
-		expect(deleteTransaction(data, id).transactions).toEqual([]);
+		expect(deleteTransaction(data, id, at(200)).transactions).toEqual([]);
 	});
 
 	it('refuses unknown categories and transactions', () => {
@@ -104,7 +134,7 @@ describe('transactions', () => {
 			for (const t of data.transactions.slice(0, 5)) data = updateTransaction(data, t.id, { ...toDraft(t), description: 'edited', categoryId }, at(2_000_000_000));
 			data = addTransaction(data, draft({ categoryId }), at(2_000_000_001)).data;
 			const [victim] = data.transactions;
-			if (victim) data = deleteTransaction(data, victim.id);
+			if (victim) data = deleteTransaction(data, victim.id, at(2_000_000_002));
 			expect(isValidFile(data)).toBe(true);
 			expect(data.transactions).toEqual(sortNewestFirst(data.transactions));
 		}
@@ -149,7 +179,7 @@ describe('categories and accounts', () => {
 		expect(updateAccount(withAccount, withAccount.accounts[0]!.id, { name: 'Bank', amount: cents(100) }, at(2))).toBe(withAccount);
 		const { data, id } = addCategory(empty, 'Food', '#00ff00ff');
 		expect(updateCategory(data, id, { name: 'Food', color: '#00FF00FF' })).toBe(data);
-		expect(deleteTransaction(data, '42' as Id)).toBe(data);
+		expect(deleteTransaction(data, '42' as Id, at(2))).toBe(data);
 	});
 
 	it('adjusts a balance by a payment', () => {
@@ -158,12 +188,6 @@ describe('categories and accounts', () => {
 		const paid = adjustAccount(data, wallet!.id, cents(-30), at(4));
 		expect(paid.accounts).toEqual([bank, { ...wallet, amount: -10, edited: 4 }]);
 		expect(() => adjustAccount(data, '42' as Id, cents(-30), at(4))).toThrow(EditError);
-	});
-
-	it('totals a draft, also one split into parts', () => {
-		const base = { date: '2026-01-01' as CivilDate, description: '', categoryId: NO_CATEGORY };
-		expect(draftTotal({ ...base, amount: cents(-5) })).toBe(-5);
-		expect(draftTotal({ ...base, amount: cents(0), subTransactions: [{ ...base, amount: cents(-5) }, { ...base, amount: cents(2) }] })).toBe(-3);
 	});
 });
 
@@ -174,7 +198,7 @@ describe('changed elsewhere meanwhile', () => {
 		expect(updateTransaction(data, seen.id, draft({ description: 'Rolls' }), at(2), seen).transactions[0]!.description).toBe('Rolls');
 		const elsewhere = updateTransaction(data, seen.id, draft({ description: 'Cake' }), at(2));
 		expect(() => updateTransaction(elsewhere, seen.id, draft({ description: 'Rolls' }), at(3), seen)).toThrow('“Cake” was changed elsewhere meanwhile');
-		expect(() => updateTransaction(deleteTransaction(data, seen.id), seen.id, draft(), at(3), seen)).toThrow('no longer exists');
+		expect(() => updateTransaction(deleteTransaction(data, seen.id, at(2)), seen.id, draft(), at(3), seen)).toThrow('no longer exists');
 
 		data = addCategory(data, 'Food', '#112233FF').data;
 		const category = data.categories[0]!;
@@ -187,26 +211,17 @@ describe('changed elsewhere meanwhile', () => {
 describe('text the file format rejects', () => {
 	it('becomes valid: a lone surrogate turns into U+FFFD, NUL is dropped', () => {
 		const half = 'Caf\ud83d!\0';
-		let { data } = addTransaction(empty, draft({ description: half, subTransactions: [{ date: '2026-01-01' as CivilDate, description: '\udc00x', categoryId: NO_CATEGORY, amount: cents(-1) }] }), at(1));
+		let { data } = addTransaction(empty, draft({ description: half }), at(1));
 		data = addCategory(data, half, '#112233FF').data;
 		data = addAccount(data, half, cents(0), at(1));
 		data = updateAccount(data, data.accounts[0]!.id, { name: 'ok\ud800' }, at(2));
 		data = updateCategory(data, data.categories[0]!.id, { name: '\udfff' });
 		expect(isValidFile(data)).toBe(true);
 		expect(data.transactions[0]!.description).toBe('Caf\ufffd!');
-		expect(data.transactions[0]!.subTransactions![0]!.description).toBe('\ufffdx');
 		expect(data.accounts[0]!.name).toBe('ok\ufffd');
 		expect(data.categories[0]!.name).toBe('\ufffd');
 		// a whole emoji stays
 		expect(addTransaction(empty, draft({ description: '😀' }), at(1)).data.transactions[0]!.description).toBe('😀');
-	});
-});
-
-describe('invalid groups', () => {
-	it('refuses parts sharing an id', () => {
-		const { data, id } = addTransaction(empty, draft({ subTransactions: [draft(), draft()] }), at(1));
-		const subId = data.transactions[0]!.subTransactions![0]!.id;
-		expect(() => updateTransaction(data, id, draft({ subTransactions: [draft({ id: subId } as never), draft({ id: subId } as never)] }), at(2))).toThrow(EditError);
 	});
 });
 

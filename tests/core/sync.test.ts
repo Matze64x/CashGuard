@@ -23,6 +23,7 @@ const tx = (id: string, amount = -100, edited = 0): Transaction => ({
 	description: `t${id}`,
 	added: 0 as UtcSeconds,
 	edited: edited as UtcSeconds,
+	link: null,
 });
 const acc = (name: string, amount: number, id = name): Account => ({ id: id as Id, name, amount: cents(amount), edited: 0 as UtcSeconds });
 const data = (transactions: Transaction[], accounts: Account[] = []): CashGuardData => ({ categories: [], accounts, recurring: [], transactions: sortNewestFirst(transactions) });
@@ -85,9 +86,8 @@ describe('import (additive)', () => {
 			const ours = randomEdit(base, 1000 + seed);
 			const theirs = randomEdit(base, 2000 + seed);
 			const plan = planImport(ours, theirs);
-			const result = new Set(plan.next.transactions.flatMap((t) => [t.id, ...(t.subTransactions ?? []).map((s) => s.id)]));
+			const result = new Set(plan.next.transactions.map((t) => t.id));
 			const top = (d: CashGuardData) => d.transactions.map((t) => t.id);
-			// (a top-level transaction moved into a group on the other side lives on inside that group)
 			for (const id of [...top(ours), ...top(theirs)]) expect(result.has(id)).toBe(true);
 			expect(plan.changes.transactions.deleted).toBe(0);
 		}

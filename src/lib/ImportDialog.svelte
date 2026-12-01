@@ -9,7 +9,6 @@
 	const REASONS: Record<ConflictReason, string> = {
 		'changed-on-both-sides': 'changed on both sides; the later change is kept',
 		'deleted-and-changed': 'deleted on one side, changed on the other; it is kept',
-		'moved-into-group': 'moved into a group; the group is kept',
 		'deleted-category-in-use': 'deleted but still used; it is kept',
 	};
 
@@ -32,8 +31,7 @@
 
 	function conflictLines(conflicts: MergeResult['conflicts']) {
 		return [
-			// for 'moved-into-group', `kept` is the group, so name the moved transaction itself
-			...conflicts.transactions.map((c) => `Transaction ${describeTransaction((c.reason === 'moved-into-group' ? (c.ours ?? c.theirs) : c.kept) ?? c.kept)} ${REASONS[c.reason]}`),
+			...conflicts.transactions.map((c) => `Transaction ${describeTransaction(c.kept)} ${REASONS[c.reason]}`),
 			...conflicts.categories.map((c) => `Category “${c.kept.name}” ${REASONS[c.reason]}`),
 			...conflicts.accounts.map((c) => `Account “${c.kept.name}” ${REASONS[c.reason]}`),
 			...conflicts.recurring.map((c) => `Recurring transaction “${c.kept.description}” ${REASONS[c.reason]}`),

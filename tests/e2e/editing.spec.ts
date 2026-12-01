@@ -140,22 +140,79 @@ test('search with / and go to the results', async ({ page }) => {
 	await expect(page.getByText('46 transactions')).toBeVisible();
 });
 
-test('split a transaction into parts', async ({ page }) => {
+/** Adds a transaction with the keyboard */
+async function add(page: Page, description: string, amount: string) {
 	await page.keyboard.press('n');
-	await page.keyboard.type('Weekly shop');
-	const editor = page.getByRole('dialog', { name: 'New transaction' });
-	await editor.getByRole('button', { name: 'Split into parts…' }).focus();
-	await page.keyboard.press('Enter');
-	await editor.getByLabel('Part 1 description').fill('Food');
-	await editor.getByLabel('Part 1 amount').fill('40');
-	await editor.getByRole('button', { name: 'Add part' }).focus();
-	await page.keyboard.press('Enter');
-	await editor.getByLabel('Part 2 description').fill('Bottle deposit');
-	await editor.getByLabel('Part 2 amount').fill('+2,25');
-	await expect(editor).toContainText('Total -37,75 €');
+	await page.keyboard.type(description);
+	await page.getByRole('dialog').getByLabel('Amount', { exact: true }).fill(amount);
 	await page.keyboard.press(`${MOD}+Enter`);
-	await expect(row(page, 'Weekly shop')).toContainText('2 parts');
-	await expect(row(page, 'Weekly shop')).toContainText('-37,75 €');
+	await expect(page.getByRole('dialog')).toBeHidden();
+}
+
+test('link a per diem with the dinners of the trip: they count together', async ({ page }) => {
+	await add(page, 'Dinner Rome', '40');
+	await add(page, 'Dinner Milan', '20');
+	await add(page, 'Per diem', '+30');
+	await expect(page.locator('.summary .balance')).toHaveText('-30,00 €');
+
+	// the new one is selected: l shows its links; the search finds the dinners, Enter adds the first
+	await page.keyboard.press('l');
+	const dialog = page.getByRole('dialog', { name: 'Link “Per diem”' });
+	await expect(dialog.getByRole('combobox')).toBeFocused();
+	await page.keyboard.type('dinner');
+	await expect(dialog.getByRole('option')).toHaveCount(2);
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('dinner');
+	await page.keyboard.press('Enter');
+	const members = dialog.getByRole('list', { name: 'Linked transactions' });
+	await expect(members.getByRole('listitem')).toHaveCount(3);
+	// net -30: the per diem counts 0, the dinners share the rest by their amounts
+	await expect(members.getByRole('listitem').filter({ hasText: 'Per diem' })).toContainText('counts 0,00 €');
+	await expect(members.getByRole('listitem').filter({ hasText: 'Dinner Rome' })).toContainText('counts -20,00 €');
+	await expect(members.getByRole('listitem').filter({ hasText: 'Dinner Milan' })).toContainText('counts -10,00 €');
+	await expect(dialog).toContainText('Together -30,00 €');
+	await page.keyboard.press('Escape');
+
+	// the list shows the booked amount and what it counts as; the total stays
+	await expect(row(page, 'Per diem')).toContainText('30,00 € counts 0,00 €');
+	await expect(row(page, 'Per diem')).toContainText('counts 0,00 €');
+	await expect(row(page, 'Dinner Rome')).toContainText('linked');
+	await expect(page.locator('.summary .balance')).toHaveText('-30,00 €');
+	// the statistics count the per diem as nothing: no income
+	await page.keyboard.press('g');
+	await page.keyboard.press('e');
+	await expect(page.getByRole('region', { name: 'Totals of the filtered transactions' })).toContainText('Income 0,00 €');
+	await page.keyboard.press('g');
+	await page.keyboard.press('t');
+
+	// the editor says so too; unlinking one dinner from there
+	await row(page, 'Dinner Milan').click();
+	await page.keyboard.press('Enter');
+	const editor = page.getByRole('dialog', { name: 'Edit transaction' });
+	await expect(editor).toContainText('Linked with 2 other transactions: counts as -10,00 €.');
+	await editor.getByRole('button', { name: 'Links…' }).click();
+	const milan = page.getByRole('dialog', { name: 'Link “Dinner Milan”' });
+	await milan.getByRole('button', { name: 'Unlink “Dinner Milan”' }).click();
+	await expect(milan.getByRole('listitem')).toHaveCount(0);
+	await milan.getByRole('button', { name: 'Done' }).click();
+	// per diem +30 against Rome -40: Rome counts -10
+	await expect(row(page, 'Dinner Rome')).toContainText('counts -10,00 €');
+	await expect(row(page, 'Dinner Milan')).not.toContainText('counts');
+	// one undo per change
+	await page.keyboard.press(`${MOD}+z`);
+	await expect(row(page, 'Dinner Milan')).toContainText('counts -10,00 €');
+});
+
+test('a bank booking entered as two transactions in two categories: linked, they show its total', async ({ page }) => {
+	await add(page, 'Present for Anna', '50');
+	await add(page, 'Shirt', '30');
+	await page.keyboard.press('l');
+	await page.keyboard.type('present');
+	await page.keyboard.press('Enter');
+	const dialog = page.getByRole('dialog', { name: 'Link “Shirt”' });
+	await expect(dialog).toContainText('Together -80,00 €');
+	// the same sign: nothing changes
+	await expect(dialog.getByRole('listitem').filter({ hasText: 'counts' })).toHaveCount(0);
 });
 
 test('categories and accounts, and the shortcut help', async ({ page }) => {
@@ -280,7 +337,7 @@ test.describe('keys reach the right place', () => {
 
 	test('the help shows the editor keys when opened from the editor', async ({ page }) => {
 		await page.keyboard.press('n');
-		await page.getByRole('dialog').getByRole('button', { name: 'Split into parts…' }).focus();
+		await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).focus();
 		await page.keyboard.press('?');
 		await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toContainText('Save and add another');
 		await page.keyboard.press('Escape');
@@ -328,17 +385,6 @@ test.describe('editor safeguards', () => {
 		await expect(editor.getByLabel('Description')).toBeFocused();
 		await page.keyboard.press('Tab');
 		await expect(editor.getByLabel('Category')).toHaveValue('No category');
-	});
-
-	test('a split transaction without parts is not saved', async ({ page }) => {
-		await page.keyboard.press('n');
-		await page.keyboard.type('Nothing left');
-		const editor = page.getByRole('dialog');
-		await editor.getByRole('button', { name: 'Split into parts…' }).click();
-		await editor.getByRole('button', { name: 'Remove part 1' }).click();
-		await page.keyboard.press(`${MOD}+Enter`);
-		await expect(editor.getByRole('alert')).toContainText('Add a part');
-		await expect(page.getByText('No transactions yet')).toBeVisible();
 	});
 });
 

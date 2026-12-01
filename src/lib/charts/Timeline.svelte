@@ -30,6 +30,7 @@
 		categorySides,
 		sideOf,
 		onSide,
+		counted,
 	} from '../../core';
 	import { categoryColor, categoryLabel, describePeriod, formatDate, formatEuro, formatMonth, plural } from '../display';
 	import { clock } from '../clock.svelte';
@@ -57,7 +58,7 @@
 	/** How many categories get their own color; the rest are "Other" */
 	const TOP_CATEGORIES = 8;
 
-	const all = $derived(workspace.data.transactions);
+	const all = $derived(counted(workspace.data.transactions));
 	const range = $derived(chartPeriod(all, clock.today));
 	const months = $derived(range.period ? monthsBetween(range.period.from, range.period.to) : []);
 
@@ -85,7 +86,7 @@
 	// by category: the side's transactions of the largest categories, as positive amounts
 	const stacks = $derived.by(() => {
 		if (view !== 'categories') return null;
-		const sided = ofSide(matching, side, categorySides(workspace.data.transactions));
+		const sided = ofSide(matching, side, categorySides(counted(workspace.data.transactions)));
 		const all = totalsByCategory(sided);
 		const top = all.slice(0, TOP_CATEGORIES).map((s) => s.key);
 		const { byCategory, other } = monthlyByCategory(sided, months, top);

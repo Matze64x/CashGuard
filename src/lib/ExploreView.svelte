@@ -19,6 +19,7 @@
 		type Side,
 		categorySides,
 		sideOf,
+		counted,
 	} from '../core';
 	import Breakdown from './Breakdown.svelte';
 	import { clock } from './clock.svelte';
@@ -45,19 +46,19 @@
 		{ value: 'income', label: 'Income' },
 	] as const;
 
-	const result = $derived(applyFilter(workspace.data.transactions, workspace.data.categories, filter.current));
+	const result = $derived(applyFilter(counted(workspace.data.transactions), workspace.data.categories, filter.current));
 	// what the filter selects apart from its period, for the charts over time (they show all months
 	// for context): as text, so it only changes (and is only filtered again) when more than the
 	// period changes, which is what clicking a chart does
 	const restOfFilter = $derived(JSON.stringify({ ...filter.current, from: null, to: null } satisfies Filter));
-	const withoutPeriod = $derived(applyFilter(workspace.data.transactions, workspace.data.categories, JSON.parse(restOfFilter) as Filter).transactions);
-	const sides = $derived(categorySides(workspace.data.transactions));
+	const withoutPeriod = $derived(applyFilter(counted(workspace.data.transactions), workspace.data.categories, JSON.parse(restOfFilter) as Filter).transactions);
+	const sides = $derived(categorySides(counted(workspace.data.transactions)));
 	const income = $derived(sumCents(ofSide(result.transactions, 'income', sides).map((t) => t.amount)));
 	const expenses = $derived(sumCents(ofSide(result.transactions, 'expense', sides).map((t) => t.amount)));
 	// the months the totals cover, for the monthly average: the period as far as there is data (so
 	// "This year" in March counts 3 months), else the span of the matching transactions
 	const monthCount = $derived.by(() => {
-		const all = workspace.data.transactions; // newest first
+		const all = counted(workspace.data.transactions); // newest first
 		const { from, to } = filter.current;
 		const start = later(from ?? result.transactions.at(-1)?.date, all.at(-1)?.date);
 		const end = earlier(to ?? result.transactions[0]?.date, later(all[0]?.date, clock.today));
@@ -65,7 +66,7 @@
 	});
 	// a period that isn't over yet: where it's heading, by what usually comes in the rest of it
 	// (where the data starts like the charts, which leave out probably mistyped dates)
-	const oldest = $derived(chartPeriod(workspace.data.transactions, clock.today).oldest);
+	const oldest = $derived(chartPeriod(counted(workspace.data.transactions), clock.today).oldest);
 	const estimate = $derived.by(() => {
 		const { from, to } = filter.current;
 		if (!from || !to) return null;

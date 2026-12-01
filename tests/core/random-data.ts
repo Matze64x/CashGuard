@@ -6,7 +6,6 @@ import {
 	MAX_YEAR,
 	MIN_YEAR,
 	NO_CATEGORY,
-	normalizeGroup,
 	sortNewestFirst,
 	type Account,
 	type CashGuardData,
@@ -79,7 +78,7 @@ function generator(seed: number, usedIds = new Set<string>()) {
 		const { year: y, month, day } = dateParts(date());
 		return (Date.UTC(y, month - 1, day) / 1000 + pick([0, 86399, int(0, 86399)])) as UtcSeconds;
 	};
-	// group sums must stay safe, so the extreme values only appear in accounts
+	// link sums must stay safe, so the extreme values only appear in accounts
 	const amount = (): Cents => cents(pick([0, int(-100, 100), int(-1e7, 1e7), int(-1e12, 1e12)]));
 	const accountAmount = (): Cents => cents(pick([Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER, int(-1e12, 1e12)]));
 	const color = (): string => '#' + Array.from({ length: 8 }, () => pick([...'0123456789ABCDEF'])).join('');
@@ -97,13 +96,8 @@ function generator(seed: number, usedIds = new Set<string>()) {
 			description: text(),
 			added: sameDateAs && rnd() < 0.3 ? sameDateAs.added : added,
 			edited: rnd() < 0.8 ? added : timestamp(),
+			link: null,
 		};
-	};
-	const group = (categoryIds: readonly Id[], base: Transaction): Transaction => {
-		const subs: Transaction[] = [];
-		for (let j = 0, m = int(0, 5); j < m; j++) subs.push(transaction(categoryIds, subs[subs.length - 1]));
-		// like the apps: a group's edited time is at least that of its sub-transactions
-		return normalizeGroup({ ...base, edited: Math.max(base.edited, ...subs.map((x) => x.edited)) as UtcSeconds, subTransactions: subs });
 	};
 
 	const schedule = (): Recurring['schedule'] => {
@@ -128,17 +122,19 @@ function generator(seed: number, usedIds = new Set<string>()) {
 		};
 	};
 
-	return { rnd, int, pick, text, date, timestamp, amount, accountAmount, category, account, transaction, group, schedule, recurring };
+	return { rnd, int, pick, text, date, timestamp, amount, accountAmount, category, account, transaction, schedule, recurring, id };
 }
 
 export function randomDocument(seed: number): CashGuardData {
 	const g = generator(seed);
 	const categories = Array.from({ length: g.int(0, 8) }, g.category);
 	const categoryIds = [NO_CATEGORY, ...categories.map((c) => c.id)];
+	// a few links, some with a single transaction (which counts as none)
+	const links = Array.from({ length: g.int(0, 4) }, g.id);
 	const transactions: Transaction[] = [];
 	for (let i = 0, n = g.int(0, 40); i < n; i++) {
 		const t = g.transaction(categoryIds, transactions[transactions.length - 1]);
-		transactions.push(g.rnd() < 0.2 ? g.group(categoryIds, t) : t);
+		transactions.push(links.length > 0 && g.rnd() < 0.3 ? { ...t, link: g.pick(links) } : t);
 	}
 	const accounts = Array.from({ length: g.int(0, 5) }, g.account);
 	return {
@@ -150,12 +146,12 @@ export function randomDocument(seed: number): CashGuardData {
 }
 
 function usedCategories(transactions: readonly Transaction[], recurring: readonly Recurring[]): Set<Id> {
-	return new Set([...transactions.flatMap((t) => [t.categoryId, ...(t.subTransactions ?? []).map((s) => s.categoryId)]), ...recurring.map((r) => r.categoryId)]);
+	return new Set([...transactions.map((t) => t.categoryId), ...recurring.map((r) => r.categoryId)]);
 }
 
 /**
- * Applies a few random edits, like a user would: add, change and delete transactions, groups and
- * their sub-transactions, categories and accounts. The result is always valid on its own; in
+ * Applies a few random edits, like a user would: add, change, link, unlink and delete
+ * transactions, categories and accounts. The result is always valid on its own; in
  * particular, only unused categories are deleted, and every edit moves the `edited` time forward.
  */
 export function randomEdit(data: CashGuardData, seed: number): CashGuardData {
@@ -163,24 +159,22 @@ export function randomEdit(data: CashGuardData, seed: number): CashGuardData {
 		...data.categories.map((c) => c.id),
 		...data.accounts.map((a) => a.id),
 		...data.recurring.map((r) => r.id),
-		...data.transactions.flatMap((t) => [t.id, ...(t.subTransactions ?? []).map((s) => s.id)]),
+		...data.transactions.flatMap((t) => (t.link === null ? [t.id] : [t.id, t.link])),
 	]);
 	const g = generator(seed, usedIds);
 	let { categories, accounts, recurring, transactions } = data;
 	const categoryIds = () => [NO_CATEGORY, ...categories.map((c) => c.id)];
 	const lastSecond = Date.UTC(MAX_YEAR, 11, 31, 23, 59, 59) / 1000;
 	const later = (time: number): UtcSeconds => Math.min(time + g.int(1, 10 ** 6), lastSecond) as UtcSeconds;
-	/** Marks a transaction as edited now: after its own and its subs' last edit. */
-	const touch = (t: Transaction): Transaction =>
-		normalizeGroup({ ...t, edited: later(Math.max(t.edited, ...(t.subTransactions ?? []).map((x) => x.edited))) });
+	/** Marks a transaction as edited now */
+	const touch = (t: Transaction): Transaction => ({ ...t, edited: later(t.edited) });
 	const replaceAt = <T>(items: readonly T[], i: number, item: T): T[] => items.map((x, j) => (j === i ? item : x));
 	const removeAt = <T>(items: readonly T[], i: number): T[] => items.filter((_, j) => j !== i);
 
 	for (let n = g.int(1, 6); n > 0; n--) {
 		const ti = g.int(0, transactions.length - 1);
 		const t = transactions[ti];
-		const subs = t?.subTransactions;
-		const si = g.int(0, (subs?.length ?? 0) - 1);
+		const other = transactions[g.int(0, transactions.length - 1)];
 		const ri = g.int(0, recurring.length - 1);
 		const rec = recurring[ri];
 		switch (g.int(0, 18)) {
@@ -190,34 +184,29 @@ export function randomEdit(data: CashGuardData, seed: number): CashGuardData {
 			case 1:
 				if (t) transactions = removeAt(transactions, ti);
 				break;
-			case 2: // for a group only the description matters, its amount is the sum of its subs
-				if (t) transactions = replaceAt(transactions, ti, touch({ ...t, amount: subs ? t.amount : g.amount(), description: g.text() }));
+			case 2:
+				if (t) transactions = replaceAt(transactions, ti, touch({ ...t, amount: g.amount(), description: g.text() }));
 				break;
 			case 3:
 				if (t) transactions = replaceAt(transactions, ti, touch({ ...t, categoryId: g.pick(categoryIds()) }));
 				break;
-			case 4: // convert a transaction into a group (keeps its id, gets new subs, like the C++ client)
-				if (t && !subs) transactions = replaceAt(transactions, ti, touch(g.group(categoryIds(), t)));
+			case 4: // link with another transaction's link (also one of a single transaction)
+				if (t && other && other.link !== null) transactions = replaceAt(transactions, ti, touch({ ...t, link: other.link }));
 				break;
-			case 5: // convert a group back into a transaction (keeps its id, drops the subs, like the C++ client)
-				if (t && subs) {
-					const { subTransactions: _, ...plain } = t;
-					transactions = replaceAt(transactions, ti, touch(plain));
+			case 5:
+				if (t && t.link !== null) transactions = replaceAt(transactions, ti, touch({ ...t, link: null }));
+				break;
+			case 6: // a new link with another transaction
+				if (t && other && other !== t) {
+					const link = g.id();
+					transactions = transactions.map((x) => (x === t || x === other ? touch({ ...x, link }) : x));
 				}
 				break;
-			case 6:
-				if (t && subs) transactions = replaceAt(transactions, ti, touch({ ...t, subTransactions: [...subs, g.transaction(categoryIds())] }));
+			case 7:
+				if (t) transactions = replaceAt(transactions, ti, touch({ ...t, date: g.date() }));
 				break;
-			case 7: {
-				const sub = subs?.[si];
-				if (t && subs && sub) {
-					const changed = { ...sub, amount: g.amount(), edited: later(sub.edited) };
-					transactions = replaceAt(transactions, ti, touch({ ...t, subTransactions: replaceAt(subs, si, changed) }));
-				}
-				break;
-			}
 			case 8:
-				if (t && subs?.[si]) transactions = replaceAt(transactions, ti, touch({ ...t, subTransactions: removeAt(subs, si) }));
+				if (t) transactions = replaceAt(transactions, ti, touch({ ...t, amount: g.amount() }));
 				break;
 			case 9:
 				categories = [...categories, g.category()];

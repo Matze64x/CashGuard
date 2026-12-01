@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import { Segmented, touchFirst } from 'keel/ui';
-	import { addMonths, categoryTotalsOverTime, chartPeriod, monthOf, monthsBetween, ofSide, projection, projectionBasis, yearOf, type Cents, type CivilDate, type Id, type Side, type Transaction, categorySides, onSide } from '../core';
+	import { addMonths, categoryTotalsOverTime, counted, chartPeriod, monthOf, monthsBetween, ofSide, projection, projectionBasis, yearOf, type Cents, type CivilDate, type Id, type Side, type Transaction, categorySides, onSide } from '../core';
 	import { clock } from './clock.svelte';
 	import { formatEuro, formatMonth } from './display';
 	import { rowTarget } from './rows.svelte';
@@ -35,7 +35,7 @@
 	const now = $derived(clock.today);
 	const thisYear = $derived(Number(now.slice(0, 4)));
 	// where the data starts, leaving out probably mistyped dates like the timeline does
-	const range = $derived(chartPeriod(workspace.data.transactions, now));
+	const range = $derived(chartPeriod(counted(workspace.data.transactions), now));
 	const firstMonth = $derived(range.period?.from ?? now);
 	/** The first date with data: the month (or year) it falls in is only whole if the data starts on its first day */
 	const oldest = $derived(range.oldest ?? now);
@@ -73,7 +73,7 @@
 	}
 	const trends = $derived.by((): Trend[] => {
 		const last = buckets.keys.length - 1;
-		const sided = ofSide(matching, side, categorySides(workspace.data.transactions));
+		const sided = ofSide(matching, side, categorySides(counted(workspace.data.transactions)));
 		const project = basis && projection(basis, sided, (t) => t.categoryId);
 		return (
 			[...categoryTotalsOverTime(sided, buckets.keys, buckets.of)]

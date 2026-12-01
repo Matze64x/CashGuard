@@ -6,6 +6,7 @@ import {
 	cents,
 	deleteTransaction,
 	FORMAT_VERSION,
+	linkTransactions,
 	NO_CATEGORY,
 	parseCashGuard,
 	serializeCashGuard,
@@ -46,6 +47,7 @@ function doc(transaction: Record<string, unknown> = {}, extra: Record<string, un
 				Description: 'x',
 				Added: '01.01.2026 10:00:00',
 				Edited: '01.01.2026 10:00:00',
+				Link: '',
 				...transaction,
 			},
 		],
@@ -93,27 +95,13 @@ describe('round trip (byte-identical, as the former C++ client wrote them)', () 
 		expect(parsed('')).toEqual({ categories: [], accounts: [], recurring: [], transactions: [] });
 	});
 
-	it('sorts transactions newest first and recomputes group amounts', () => {
-		const content = JSON.stringify({
-			Version: FORMAT_VERSION,
-			Categories: [],
-			Accounts: [],
-			Recurring: [],
-			Transactions: [
-				{ ID: '5', Date: '01.01.2020', Category: '0', Amount: '+0.00', Description: 'old', Added: '01.01.2020 00:00:00', Edited: '01.01.2020 00:00:00' },
-				{
-					ID: '6', Date: '01.01.2021', Category: '0', Amount: '+999.00', Description: 'group', Added: '01.01.2021 00:00:00', Edited: '01.01.2021 00:00:00',
-					Transactions: [
-						{ ID: '8', Date: '01.01.2021', Category: '0', Amount: '-1.00', Description: 'a', Added: '01.01.2021 00:00:00', Edited: '01.01.2021 00:00:00' },
-						{ ID: '9', Date: '02.01.2021', Category: '0', Amount: '-2.50', Description: 'b', Added: '01.01.2021 00:00:00', Edited: '01.01.2021 00:00:00' },
-					],
-				},
-			],
-		});
+	it('sorts transactions newest first; reads and writes links', () => {
+		const t = (id: string, date: string, link: string) => ({ ID: id, Date: date, Category: '0', Amount: '-1.00', Description: id, Added: '01.01.2020 00:00:00', Edited: '01.01.2020 00:00:00', Link: link });
+		const content = JSON.stringify({ Version: FORMAT_VERSION, Categories: [], Accounts: [], Recurring: [], Transactions: [t('5', '01.01.2020', ''), t('6', '01.01.2021', '77'), t('7', '02.01.2020', '77')] });
 		const data = parsed(content);
-		expect(data.transactions.map((t) => t.id)).toEqual(['6', '5']);
-		expect(data.transactions[0]!.amount).toBe(-350);
-		expect(data.transactions[0]!.subTransactions!.map((t) => t.id)).toEqual(['9', '8']);
+		expect(data.transactions.map((x) => [x.id, x.link])).toEqual([['6', '77'], ['7', '77'], ['5', null]]);
+		expect(serializeCashGuard(data)).toContain('"Link": ""');
+		expect(parsed(serializeCashGuard(data))).toEqual(data);
 	});
 });
 
@@ -125,7 +113,7 @@ describe('validation', () => {
 	it('reports problems with their location instead of throwing', () => {
 		expect(errorsOf(parseCashGuard('{'))[0]).toMatch(/^: Not valid JSON/);
 		expect(errorsOf(parseCashGuard('[]'))).toEqual([': The file must contain a JSON object']);
-		expect(errorsOf(parseCashGuard(doc({}, { Version: 'cgt_0.3.0' })))).toEqual(['Version: Unsupported version "cgt_0.3.0", expected "cgt_0.6.0"']);
+		expect(errorsOf(parseCashGuard(doc({}, { Version: 'cgt_0.3.0' })))).toEqual(['Version: Unsupported version "cgt_0.3.0", expected "cgt_0.7.0"']);
 		expect(errorsOf(parseCashGuard(doc({}, { Version: 'cgt_0.10.0' })))).toEqual([
 			'Version: The file was written by a newer version of CashGuard (format "cgt_0.10.0"). Update the app (restart it) to open it.',
 		]);
@@ -142,27 +130,10 @@ describe('validation', () => {
 		expect(errorsOf(parseCashGuard(doc({}, { Version: undefined })))).toEqual(['Version: Missing']);
 		expect(errorsOf(parseCashGuard(doc({}, { Version: 4 })))).toEqual(['Version: Must be a string']);
 		expect(errorsOf(parseCashGuard(doc({}, { Accounts: ['x'] })))).toEqual(['Accounts[0]: Must be an object']);
-		expect(errorsOf(parseCashGuard(doc({ Transactions: {} })))).toEqual(['Transactions[0].Transactions: Must be an array']);
+		expect(errorsOf(parseCashGuard(doc({ Link: 'x' })))).toEqual(['Transactions[0].Link: Invalid link id (or empty: none): "x"']);
+		expect(errorsOf(parseCashGuard(doc({ Link: undefined })))).toEqual(['Transactions[0].Link: Missing']);
 		expect(errorsOf(parseCashGuard(doc({ Description: 'a\u0000b' })))).toEqual(['Transactions[0].Description: Must not contain a NUL character']);
 		expect(errorsOf(parseCashGuard(' '))[0]).toMatch(/^: Not valid JSON/);
-	});
-
-	it('reports a group whose amounts add up beyond the safe range instead of throwing', () => {
-		const sub = (id: string) => ({ ID: id, Date: '01.01.2026', Category: '7', Amount: '+90071992547409.91', Description: 's', Added: '01.01.2026 10:00:00', Edited: '01.01.2026 10:00:00' });
-		expect(errorsOf(parseCashGuard(doc({ Transactions: [sub('2'), sub('3')] })))).toEqual([
-			'Transactions[0].Transactions: The sub-transaction amounts add up to an amount that is too large',
-		]);
-	});
-
-	it('checks sub-transactions even if their group is invalid, and reports every problem', () => {
-		const sub = (id: string, category: string) => ({ ID: id, Date: '01.01.2026', Category: category, Amount: '-1.00', Description: 's', Added: '01.01.2026 10:00:00', Edited: '01.01.2026 10:00:00' });
-		expect(errorsOf(parseCashGuard(doc({ Date: 'soon', Transactions: [sub('1', '7'), sub('2', '99'), sub('2', '98')] })))).toEqual([
-			'Transactions[0].Date: Invalid date (expected DD.MM.YYYY, years 1000–9999): "soon"',
-			'Transactions[0].Transactions[0].ID: Duplicate transaction id 1',
-			'Transactions[0].Transactions[1].Category: Unknown category id 99',
-			'Transactions[0].Transactions[2].ID: Duplicate transaction id 2',
-			'Transactions[0].Transactions[2].Category: Unknown category id 98',
-		]);
 	});
 
 	it('normalizes colors to uppercase', () => {
@@ -170,9 +141,7 @@ describe('validation', () => {
 		expect(data.categories[0]!.color).toBe('#FF00AAFF');
 	});
 
-	it('reports duplicate ids, also between groups and their sub-transactions', () => {
-		const sub = { ID: '1', Date: '01.01.2026', Category: '7', Amount: '-1.00', Description: 's', Added: '01.01.2026 10:00:00', Edited: '01.01.2026 10:00:00' };
-		expect(errorsOf(parseCashGuard(doc({ Transactions: [sub] })))).toEqual(['Transactions[0].Transactions[0].ID: Duplicate transaction id 1']);
+	it('reports duplicate ids', () => {
 		const categories = [{ ID: '7', Name: 'a', Color: '#000000FF' }, { ID: '7', Name: 'b', Color: '#000000FF' }];
 		expect(errorsOf(parseCashGuard(doc({}, { Categories: categories })))).toEqual(['Categories[1].ID: Duplicate category id 7']);
 		const account = { ID: '3', Name: 'Bank', Amount: '+1.00', Edited: '01.01.2026 10:00:00' };
@@ -180,9 +149,9 @@ describe('validation', () => {
 		expect(errorsOf(parseCashGuard(doc({}, { Accounts: [{ ...account, ID: undefined }] })))).toEqual(['Accounts[0].ID: Missing']);
 	});
 
-	it('reads no versions from before the app was in use', () => {
-		for (const version of ['cgt_0.4.0', 'cgt_0.5.0'])
-			expect(errorsOf(parseCashGuard(doc({}, { Version: version })))).toEqual([`Version: Unsupported version "${version}", expected "cgt_0.6.0"`]);
+	it('reads no versions from before the app was in use, nor the one with split transactions', () => {
+		for (const version of ['cgt_0.4.0', 'cgt_0.5.0', 'cgt_0.6.0'])
+			expect(errorsOf(parseCashGuard(doc({}, { Version: version })))).toEqual([`Version: Unsupported version "${version}", expected "cgt_0.7.0"`]);
 		expect(errorsOf(parseCashGuard(doc({}, { Recurring: undefined })))).toEqual(['Recurring: Missing']);
 	});
 
@@ -219,15 +188,8 @@ describe('validation', () => {
 		expect(orphan.warnings).toEqual([{ path: 'Recurring[0].Category', message: 'Unknown category id 8; it will use no category' }]);
 	});
 
-	it('rejects nested groups and the reserved category id 0', () => {
-		const nested = { ID: '2', Date: '01.01.2026', Category: '7', Amount: '-1.00', Description: 's', Added: '01.01.2026 10:00:00', Edited: '01.01.2026 10:00:00', Transactions: [] };
-		expect(errorsOf(parseCashGuard(doc({ Transactions: [nested] })))).toEqual(['Transactions[0].Transactions[0].Transactions: Sub-transactions cannot have sub-transactions']);
+	it('rejects the reserved category id 0', () => {
 		expect(errorsOf(parseCashGuard(doc({}, { Categories: [{ ID: '0', Name: 'x', Color: '#000000FF' }] })))).toContain('Categories[0].ID: Category id 0 is reserved for "no category"');
-	});
-
-	it('reports a nested group only as an error, not also as an unknown key', () => {
-		const nested = { ID: '2', Date: '01.01.2026', Category: '7', Amount: '-1.00', Description: 's', Added: '01.01.2026 10:00:00', Edited: '01.01.2026 10:00:00', Transactions: [] };
-		expect(parseCashGuard(doc({ Transactions: [nested] })).warnings).toEqual([]);
 	});
 
 	it('warns about unknown keys (they are dropped on save)', () => {
@@ -255,13 +217,15 @@ describe('formatting after edits (each transaction’s text is kept per object)'
 					data = addTransaction(data, draft, now).data;
 					break;
 				case 1:
-					data = deleteTransaction(data, pick.id);
+					data = deleteTransaction(data, pick.id, now);
 					break;
 				case 2:
-					data = updateTransaction(data, pick.id, pick.subTransactions ? { ...draft, subTransactions: pick.subTransactions.map((s) => ({ ...s, amount: cents(s.amount + 1) })) } : draft, now);
+					data = updateTransaction(data, pick.id, draft, now);
 					break;
-				default:
-					data = addTransaction(data, { ...draft, subTransactions: [{ ...draft, amount: cents(1) }, { ...draft, amount: cents(-250) }] }, now).data;
+				default: {
+					const other = data.transactions[random(data.transactions.length)]!;
+					if (other.id !== pick.id) data = linkTransactions(data, pick.id, other.id, now);
+				}
 			}
 			if (i % 20 === 0 || i === 199) expect(serializeCashGuard(data)).toBe(serializeCashGuard(structuredClone(data)));
 		}

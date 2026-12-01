@@ -98,7 +98,7 @@
 		const below = innerHeight - r.bottom - 8;
 		const aboveRoom = r.top - 8;
 		const above = below < 160 && aboveRoom > below;
-		// at least wide enough for longer names (a split part's field is narrow), and on the screen
+		// at least wide enough for longer names (the field may be narrow), and on the screen
 		const width = Math.min(Math.max(r.width, 240), innerWidth - 16);
 		const left = Math.max(8, Math.min(r.left, innerWidth - width - 8));
 		place = { left, top: above ? r.top - 3 : r.bottom + 3, width, maxHeight: Math.min(256, above ? aboveRoom : below), above };

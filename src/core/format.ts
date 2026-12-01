@@ -8,13 +8,13 @@
 import { formatFileDate, formatFileDateTime, MAX_YEAR, MIN_YEAR, parseFileDate, parseFileDateTime } from './dates';
 import { NO_CATEGORY, parseId, type Id } from './ids';
 import { formatAmount, parseAmount } from './money';
-import { compareTransactions, normalizeGroup, sortNewestFirst, type Account, type CashGuardData, type Category, type Recurring, type Transaction } from './model';
+import { compareTransactions, sortNewestFirst, type Account, type CashGuardData, type Category, type Recurring, type Transaction } from './model';
 
 /** The only version read (earlier ones were from before the app was in use) */
-export const FORMAT_VERSION = 'cgt_0.6.0';
+export const FORMAT_VERSION = 'cgt_0.7.0';
 
 export interface Issue {
-	/** Location in the file, e.g. `Transactions[3].Transactions[1].Amount` */
+	/** Location in the file, e.g. `Transactions[3].Amount` */
 	readonly path: string;
 	readonly message: string;
 }
@@ -23,7 +23,7 @@ export type ParseResult =
 	| { readonly ok: true; readonly data: CashGuardData; readonly warnings: readonly Issue[] }
 	| { readonly ok: false; readonly errors: readonly Issue[]; readonly warnings: readonly Issue[] };
 
-const TRANSACTION_KEYS = ['ID', 'Date', 'Category', 'Amount', 'Description', 'Added', 'Edited', 'Transactions'];
+const TRANSACTION_KEYS = ['ID', 'Date', 'Category', 'Amount', 'Description', 'Added', 'Edited', 'Link'];
 const RECURRING_KEYS = ['ID', 'Description', 'Category', 'Amount', 'Account', 'Every', 'Unit', 'Days', 'Start', 'End', 'Handled', 'Edited'];
 const EVERY_PATTERN = /^[1-9]\d{0,2}$/;
 /** Days ascending, without repeats or spaces: "1,8,15,22" */
@@ -166,7 +166,7 @@ class Parser {
 	}
 
 	/** Categories must be parsed before transactions, so category references can be checked. */
-	transaction(value: unknown, path: string, isSub = false): Transaction | null {
+	transaction(value: unknown, path: string): Transaction | null {
 		const object = this.object(value, path, TRANSACTION_KEYS);
 		if (!object) return null;
 		const id = this.field(object, 'ID', path, parseId, 'id');
@@ -176,26 +176,15 @@ class Parser {
 		const description = this.string(object, 'Description', path);
 		const added = this.field(object, 'Added', path, parseFileDateTime, TIMESTAMP_FORMAT);
 		const edited = this.field(object, 'Edited', path, parseFileDateTime, TIMESTAMP_FORMAT);
+		// (empty: not linked)
+		const link = this.field(object, 'Link', path, (t) => (t === '' ? '' : parseId(t)), 'link id (or empty: none)');
 		if (id !== null) {
 			if (this.transactionIds.has(id)) this.error(join(path, 'ID'), `Duplicate transaction id ${id}`);
 			this.transactionIds.add(id);
 		}
 		if (categoryId !== null && !this.categoryIds.has(categoryId)) this.error(join(path, 'Category'), `Unknown category id ${categoryId}`);
-
-		let subTransactions: Transaction[] | undefined;
-		if ('Transactions' in object) {
-			if (isSub) return this.error(join(path, 'Transactions'), 'Sub-transactions cannot have sub-transactions');
-			// parse all subs even if the group itself is invalid, so every problem is reported at once
-			const subs = this.array(object, 'Transactions', path).map((sub, i) => this.transaction(sub, `${path}.Transactions[${i}]`, true));
-			subTransactions = subs.filter((t) => t !== null);
-			if (subTransactions.length !== subs.length) return null;
-		}
-		if (id === null || date === null || categoryId === null || amount === null || description === null || added === null || edited === null) return null;
-		try {
-			return normalizeGroup({ id, date, categoryId, amount, description, added, edited, ...(subTransactions && { subTransactions }) });
-		} catch {
-			return this.error(join(path, 'Transactions'), 'The sub-transaction amounts add up to an amount that is too large');
-		}
+		if (id === null || date === null || categoryId === null || amount === null || description === null || added === null || edited === null || link === null) return null;
+		return { id, date, categoryId, amount, description, added, edited, link: link === '' ? null : link };
 	}
 }
 
@@ -308,7 +297,7 @@ function transactionToJson(t: Transaction): JsonValue {
 		Description: t.description,
 		Added: formatFileDateTime(t.added),
 		Edited: formatFileDateTime(t.edited),
-		...(t.subTransactions && { Transactions: t.subTransactions.map(transactionToJson) }),
+		Link: t.link ?? '',
 	};
 }
 
@@ -321,7 +310,7 @@ const transactionTexts = new WeakMap<Transaction, string>();
 const TRANSACTION_INDENT = '        ';
 function transactionText(t: Transaction): string {
 	let text = transactionTexts.get(t);
-	if (text === undefined) transactionTexts.set(t, (text = write(transactionToJson(normalizeGroup(t)), TRANSACTION_INDENT)));
+	if (text === undefined) transactionTexts.set(t, (text = write(transactionToJson(t), TRANSACTION_INDENT)));
 	return text;
 }
 
@@ -333,7 +322,7 @@ function newestFirst(transactions: readonly Transaction[]): readonly Transaction
 
 /**
  * Serializes to the exact text the C++ client would write (no trailing newline). The canonical
- * form (sort order, group sums, uppercase colors, no category 0) is enforced here too, so data
+ * form (sort order, uppercase colors, no category 0) is enforced here too, so data
  * built by UI code can't produce a file the C++ client would rewrite differently.
  */
 export function serializeCashGuard(data: CashGuardData): string {

@@ -19,6 +19,7 @@
 		type Side,
 		type Transaction,
 		categorySides,
+		counted,
 	} from '../core';
 	import { clock } from './clock.svelte';
 	import { describePeriod, formatEuro, formatEuroChange } from './display';
@@ -36,7 +37,7 @@
 
 	/** What the filter selects in a period, of the side */
 	const within = (period: Period): Transaction[] =>
-		ofSide(applyFilter(workspace.data.transactions, workspace.data.categories, { ...filter.current, ...period }).transactions, side, categorySides(workspace.data.transactions));
+		ofSide(applyFilter(counted(workspace.data.transactions), workspace.data.categories, { ...filter.current, ...period }).transactions, side, categorySides(counted(workspace.data.transactions)));
 
 	const categories = $derived(new Map(workspace.data.categories.map((c) => [c.id, c])));
 	const byDescription = $derived(filter.current.categories.length === 1);
@@ -51,7 +52,7 @@
 	const totals = $derived({ current: sumCents(rows.map((r) => r.current)), previous: sumCents(rows.map((r) => r.previous)) });
 	// the period before ends before the oldest transaction: there's nothing to compare with
 	const noData = $derived.by(() => {
-		const oldest = workspace.data.transactions.at(-1)?.date;
+		const oldest = counted(workspace.data.transactions).at(-1)?.date;
 		return !!comparison && !!oldest && comparison.previous.to < oldest;
 	});
 

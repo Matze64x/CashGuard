@@ -49,6 +49,24 @@ test('a transaction: tap opens it; edit, copy, delete and undo by touch', async 
 	await expect(page.getByText('47 transactions')).toBeVisible();
 });
 
+test('linking by touch: from the editor, a tap on a result adds it, Unlink removes it', async ({ page }) => {
+	await page.getByRole('option').first().tap();
+	await page.getByRole('dialog', { name: 'Edit transaction' }).getByRole('button', { name: 'Link…' }).tap();
+	const dialog = page.getByRole('dialog', { name: /^Link “/ });
+	await dialog.getByRole('option').first().tap();
+	const members = dialog.getByRole('list', { name: 'Linked transactions' }).getByRole('listitem');
+	await expect(members).toHaveCount(2);
+	await dialog.getByRole('button', { name: 'Done' }).tap();
+	await expect(page.getByRole('option').filter({ hasText: 'linked' })).toHaveCount(2);
+
+	await page.getByRole('option').first().tap();
+	await page.getByRole('dialog', { name: 'Edit transaction' }).getByRole('button', { name: 'Links…' }).tap();
+	await members.first().getByRole('button', { name: /^Unlink/ }).tap();
+	await expect(members).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Done' }).tap();
+	await expect(page.getByRole('option').filter({ hasText: 'linked' })).toHaveCount(0);
+});
+
 test('accounts, categories and recurring transactions open by tap and can be deleted', async ({ page }) => {
 	await page.getByRole('button', { name: /^Manage/ }).tap();
 	const accounts = page.getByRole('listbox', { name: 'Accounts' });

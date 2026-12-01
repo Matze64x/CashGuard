@@ -219,7 +219,7 @@ async function storeWorking(page: Page, working: string) {
 test("data from a newer version: update the app, clearing isn't offered", async ({ page }) => {
 	await page.goto('/');
 	await expect(page.getByText('No transactions yet')).toBeVisible();
-	await storeWorking(page, fixtureText().replace('"cgt_0.6.0"', '"cgt_9.0.0"'));
+	await storeWorking(page, fixtureText().replace('"cgt_0.7.0"', '"cgt_9.0.0"'));
 	await page.reload();
 	await expect(page.getByRole('alert')).toContainText('newer version of CashGuard');
 	await expect(page.getByRole('alert')).not.toContainText('clear it');
@@ -227,10 +227,10 @@ test("data from a newer version: update the app, clearing isn't offered", async 
 	await expect(settings.getByRole('button', { name: 'Clear data…' })).toBeDisabled();
 });
 
-test('stored data the app can no longer read (an old format) can be cleared to start over', async ({ page }) => {
+test('stored data the app can no longer read (the format before links) can be cleared to start over', async ({ page }) => {
 	await page.goto('/');
 	await expect(page.getByText('No transactions yet')).toBeVisible();
-	await storeWorking(page, fixtureText().replace('"cgt_0.6.0"', '"cgt_0.5.0"'));
+	await storeWorking(page, fixtureText().replace('"cgt_0.7.0"', '"cgt_0.6.0"'));
 	await page.reload();
 	await expect(page.getByRole('alert')).toContainText("Your data can't be loaded");
 	await expect(page.getByRole('alert')).toContainText('To start over, clear it in Settings.');

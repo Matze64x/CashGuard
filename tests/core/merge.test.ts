@@ -3,7 +3,6 @@ import {
 	cents,
 	merge,
 	NO_CATEGORY,
-	normalizeGroup,
 	parseCashGuard,
 	serializeCashGuard,
 	sortNewestFirst,
@@ -23,8 +22,8 @@ import { randomDocument, randomEdit } from './random-data';
 
 // --- small builders: ids are short strings, times are small numbers so "later" is easy to read
 
-function tx(id: string, fields: { amount?: number; edited?: number; category?: string; subs?: Transaction[] } = {}): Transaction {
-	const t: Transaction = {
+function tx(id: string, fields: { amount?: number; edited?: number; category?: string; link?: string } = {}): Transaction {
+	return {
 		id: id as Id,
 		date: '2026-01-01' as CivilDate,
 		categoryId: (fields.category ?? '0') as Id,
@@ -32,9 +31,8 @@ function tx(id: string, fields: { amount?: number; edited?: number; category?: s
 		description: `t${id}`,
 		added: 0 as UtcSeconds,
 		edited: (fields.edited ?? 0) as UtcSeconds,
-		...(fields.subs && { subTransactions: fields.subs }),
+		link: (fields.link ?? null) as Id | null,
 	};
-	return normalizeGroup(t);
 }
 const cat = (id: string, name = `c${id}`): Category => ({ id: id as Id, name, color: '#000000FF' });
 /** An account; its id is its name unless given */
@@ -176,51 +174,20 @@ const scenarios: Scenario[] = [
 		conflicts: ['1:deleted-and-changed'],
 	},
 	{
-		name: 'a group is one unit: changes to different subs on both sides conflict',
-		base: data({ t: [tx('1', { subs: [tx('11'), tx('12')] })] }),
-		ours: data({ t: [tx('1', { edited: 1, subs: [tx('11', { amount: -1, edited: 1 }), tx('12')] })] }),
-		theirs: data({ t: [tx('1', { edited: 2, subs: [tx('11'), tx('12', { amount: -2, edited: 2 })] })] }),
-		expected: data({ t: [tx('1', { edited: 2, subs: [tx('11'), tx('12', { amount: -2, edited: 2 })] })] }),
+		name: 'links: linked on one side, edited on the other -> both are fields of one record: the later wins',
+		base: data({ t: [tx('1'), tx('2')] }),
+		ours: data({ t: [tx('1', { edited: 1, link: '9' }), tx('2', { edited: 1, link: '9' })] }),
+		theirs: data({ t: [tx('1', { amount: -5, edited: 2 }), tx('2')] }),
+		expected: data({ t: [tx('1', { amount: -5, edited: 2 }), tx('2', { edited: 1, link: '9' })] }),
 		conflicts: ['1:changed-on-both-sides'],
 	},
 	{
-		name: 'a group converted back to a transaction on one side, a sub edited on the other',
-		base: data({ t: [tx('1', { subs: [tx('11')] })] }),
-		ours: data({ t: [tx('1', { edited: 3 })] }),
-		theirs: data({ t: [tx('1', { edited: 2, subs: [tx('11', { amount: -2, edited: 2 })] })] }),
-		expected: data({ t: [tx('1', { edited: 3 })] }),
+		name: 'links: linked differently on both sides -> the later wins per transaction',
+		base: data({ t: [tx('1'), tx('2'), tx('3')] }),
+		ours: data({ t: [tx('1', { edited: 1, link: '8' }), tx('2', { edited: 1, link: '8' }), tx('3')] }),
+		theirs: data({ t: [tx('1', { edited: 2, link: '9' }), tx('2'), tx('3', { edited: 2, link: '9' })] }),
+		expected: data({ t: [tx('1', { edited: 2, link: '9' }), tx('2', { edited: 1, link: '8' }), tx('3', { edited: 2, link: '9' })] }),
 		conflicts: ['1:changed-on-both-sides'],
-	},
-	{
-		name: 'the same transaction converted into a group on both sides (different subs)',
-		base: data({ t: [tx('1')] }),
-		ours: data({ t: [tx('1', { edited: 1, subs: [tx('11')] })] }),
-		theirs: data({ t: [tx('1', { edited: 2, subs: [tx('12')] })] }),
-		expected: data({ t: [tx('1', { edited: 2, subs: [tx('12')] })] }),
-		conflicts: ['1:changed-on-both-sides'],
-	},
-	{
-		name: 'a group dissolved on one side (subs kept as transactions), edited on the other -> the group wins',
-		base: data({ t: [tx('1', { subs: [tx('11'), tx('12')] })] }),
-		ours: data({ t: [tx('11'), tx('12')] }),
-		theirs: data({ t: [tx('1', { edited: 1, amount: -1, subs: [tx('11'), tx('12')] })] }),
-		expected: data({ t: [tx('1', { edited: 1, amount: -1, subs: [tx('11'), tx('12')] })] }),
-		conflicts: ['1:deleted-and-changed', '12:moved-into-group', '11:moved-into-group'],
-	},
-	{
-		name: 'a transaction moved into a group on one side, edited on the other -> the group wins',
-		base: data({ t: [tx('1', { subs: [tx('11')] }), tx('3')] }),
-		ours: data({ t: [tx('1', { edited: 1, subs: [tx('11'), tx('3')] })] }),
-		theirs: data({ t: [tx('1', { subs: [tx('11')] }), tx('3', { amount: -9, edited: 1 })] }),
-		expected: data({ t: [tx('1', { edited: 1, subs: [tx('11'), tx('3')] })] }),
-		conflicts: ['3:moved-into-group'],
-	},
-	{
-		name: 'a transaction converted into a group on one side',
-		base: BASE,
-		ours: variant({ t: [tx('1', { edited: 1, subs: [tx('11')] }), tx('2')] }),
-		theirs: BASE,
-		expected: variant({ t: [tx('1', { edited: 1, subs: [tx('11')] }), tx('2')] }),
 	},
 	{
 		name: 'categories: renamed on both sides -> a fixed order of the contents decides (no timestamps)',
@@ -237,14 +204,6 @@ const scenarios: Scenario[] = [
 		theirs: variant({ c: [cat('7', 'Food')] }),
 		expected: variant({ c: [cat('7', 'Food')] }),
 		conflicts: ['7:deleted-and-changed'],
-	},
-	{
-		name: 'categories: deleted while the other side starts using it in a sub-transaction -> restored',
-		base: BASE,
-		ours: variant({ c: [] }),
-		theirs: variant({ t: [tx('1'), tx('2', { edited: 1, subs: [tx('21', { category: '7' })] })] }),
-		expected: variant({ t: [tx('1'), tx('2', { edited: 1, subs: [tx('21', { category: '7' })] })] }),
-		conflicts: ['7:deleted-category-in-use'],
 	},
 	{
 		name: 'categories: deleted on one side while the other side starts using it -> restored',
@@ -480,7 +439,7 @@ describe('merge properties (random documents and edits)', () => {
 		for (const { base, ours, theirs } of cases) {
 			const { data: m, conflicts } = merge(base, ours, theirs);
 			const conflictKeys = new Set<string>(conflicts.transactions.map((c) => c.key));
-			const inResult = new Set<string>(m.transactions.flatMap((t) => [t.id, ...(t.subTransactions ?? []).map((s) => s.id)]));
+			const inResult = new Set<string>(m.transactions.map((t) => t.id));
 			const byId = (d: CashGuardData) => new Map(d.transactions.map((t) => [t.id as string, t]));
 			const [b, o, t] = [byId(base), byId(ours), byId(theirs)];
 			for (const id of new Set([...o.keys(), ...t.keys()])) {
@@ -495,7 +454,7 @@ describe('merge properties (random documents and edits)', () => {
 			const { data: m, conflicts } = merge(base, ours, theirs);
 			for (const c of conflicts.transactions) {
 				expect(m.transactions).toContainEqual(c.kept);
-				if (c.reason !== 'moved-into-group') expect([c.ours, c.theirs]).toContainEqual(c.kept);
+				expect([c.ours, c.theirs]).toContainEqual(c.kept);
 			}
 			for (const c of conflicts.categories) {
 				expect(m.categories).toContainEqual(c.kept);

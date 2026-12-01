@@ -215,8 +215,8 @@ describe('two devices', () => {
 		await run(link);
 		const id = (desc: string) => pc.working.transactions.find((t) => t.description === desc)!.id;
 
-		phone.edit((d) => deleteTransaction(d, id('a')));
-		pc.edit((d) => deleteTransaction(d, id('b')));
+		phone.edit((d) => deleteTransaction(d, id('a'), now()));
+		pc.edit((d) => deleteTransaction(d, id('b'), now()));
 		pc.edit((d) => updateTransaction(d, id('c'), draft('c changed on the PC'), now()));
 		phone.add('e');
 		await run(link);
@@ -261,7 +261,7 @@ describe('two devices', () => {
 		link.close();
 
 		// the PC deletes one; the phone forgets its base (e.g. storage cleared, data restored)
-		pc.edit((d) => deleteTransaction(d, d.transactions.find((t) => t.description === 'a')!.id));
+		pc.edit((d) => deleteTransaction(d, d.transactions.find((t) => t.description === 'a')!.id, now()));
 		phone.bases.clear();
 		const again = new Link(pc, phone, true);
 		await run(again);
@@ -308,7 +308,7 @@ describe('two devices', () => {
 		const first = new Link(pc, phone, true);
 		await run(first);
 		first.close();
-		pc.edit((d) => deleteTransaction(d, d.transactions.find((t) => t.description === 'deleted on the PC')!.id));
+		pc.edit((d) => deleteTransaction(d, d.transactions.find((t) => t.description === 'deleted on the PC')!.id, now()));
 		phone.add('new on the phone');
 
 		// the connection drops just before the result reaches the phone
@@ -346,7 +346,7 @@ describe('two devices', () => {
 		const first = new Link(pc, phone, true);
 		await run(first);
 		first.close();
-		pc.edit((d) => deleteTransaction(d, d.transactions.find((t) => t.description === 'deleted on the PC')!.id));
+		pc.edit((d) => deleteTransaction(d, d.transactions.find((t) => t.description === 'deleted on the PC')!.id, now()));
 
 		const second = new Link(pc, phone, true);
 		await settle();
@@ -522,7 +522,7 @@ describe('several devices', () => {
 		phone1.add('from phone 1');
 		await run(...links);
 		expect(phone2.descriptions()).toEqual(['from phone 1']);
-		phone2.edit((d) => deleteTransaction(d, d.transactions[0]!.id));
+		phone2.edit((d) => deleteTransaction(d, d.transactions[0]!.id, now()));
 		phone2.add('from phone 2');
 		await run(...links);
 		expect(phone1.descriptions()).toEqual(['from phone 2']);

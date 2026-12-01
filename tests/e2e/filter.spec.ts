@@ -119,20 +119,3 @@ test('removing a chip moves the focus to the next chip, then to the search', asy
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('searchbox')).toBeFocused();
 });
-
-test('a split transaction is filtered as one, by its own date', async ({ page }) => {
-	// "Online order #4711" is on 20.09.2026, one of its parts later in September
-	await page.keyboard.press('f');
-	const dialog = page.getByRole('dialog', { name: 'Filter' });
-	await dialog.getByLabel('From', { exact: true }).fill('21.09.2026');
-	await dialog.getByLabel('To', { exact: true }).fill('30.09.2026');
-	await page.keyboard.press('Enter');
-	await expect(page.getByRole('option').filter({ hasText: 'Online order #4711' })).toHaveCount(0);
-	await page.getByRole('button', { name: /Remove filter/ }).click();
-	await page.keyboard.press('Escape'); // the focus went to the search: on to the list
-	await page.keyboard.press('f');
-	await dialog.getByLabel('From', { exact: true }).fill('20.09.2026');
-	await dialog.getByLabel('To', { exact: true }).fill('20.09.2026');
-	await page.keyboard.press('Enter');
-	await expect(page.getByRole('option').filter({ hasText: 'Online order #4711' })).toHaveCount(1);
-});

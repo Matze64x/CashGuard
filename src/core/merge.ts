@@ -2,8 +2,8 @@
  * Three-way merge of two versions of the data that were edited independently (e.g. on the phone
  * and on the desktop), relative to the last version both had in common.
  *
- * Records are matched by id: transactions, categories, accounts and recurring transactions. A transaction
- * group is one record including its sub-transactions. For every record:
+ * Records are matched by id: transactions, categories, accounts and recurring transactions. A
+ * transaction's link is one of its fields. For every record:
  * - same on both sides             -> keep it
  * - changed on one side only       -> take that change (including adding or deleting it)
  * - changed differently on both    -> the later `Edited` timestamp wins; reported as a conflict.
@@ -23,22 +23,22 @@
  * contents decides. So the merged data doesn't depend on which device merges (only the order of
  * categories and accounts does: ours first).
  *
+ * Links need no rule of their own: two sides that linked a transaction differently keep the later
+ * one (a conflict like any other), and a link left with a single transaction counts as none.
+ *
  * Afterwards:
- * - a top-level transaction whose id is now a sub-transaction of a merged group (one side moved it
- *   into the group) is dropped in favor of the group, and reported
  * - a category that was deleted but is still used by a merged transaction or recurring transaction
  *   is restored, and reported
  *
  * Without a common base nothing counts as deleted: both versions are combined.
  *
- * Inputs must be valid on their own (as produced by `parseCashGuard` or the app): unique ids,
- * normalized groups, and a group's `edited` is at least that of its sub-transactions.
+ * Inputs must be valid on their own (as produced by `parseCashGuard` or the app): unique ids.
  */
 import { canonicalString, deepEqual } from './equal';
 import { NO_CATEGORY, type Id } from './ids';
 import { sortNewestFirst, type Account, type CashGuardData, type Category, type Recurring, type Transaction } from './model';
 
-export type ConflictReason = 'changed-on-both-sides' | 'deleted-and-changed' | 'moved-into-group' | 'deleted-category-in-use';
+export type ConflictReason = 'changed-on-both-sides' | 'deleted-and-changed' | 'deleted-category-in-use';
 
 export interface Conflict<T> {
 	readonly reason: ConflictReason;
@@ -48,7 +48,7 @@ export interface Conflict<T> {
 	readonly base: T | undefined;
 	readonly ours: T | undefined;
 	readonly theirs: T | undefined;
-	/** The version in the result. For 'moved-into-group': the group that now contains the id. */
+	/** The version in the result */
 	readonly kept: T;
 }
 
@@ -176,33 +176,8 @@ const RECURRING: RecordKind<Recurring> = {
 
 const ACCOUNTS: RecordKind<Account> = { keys: RECORD_KEYS.accounts, compareEdited: (a, b) => a.edited - b.edited, combine: combineAccounts };
 
-/** Removes top-level transactions whose id is now a sub-transaction of a merged group. */
-function dropTransactionsMovedIntoGroups(
-	merged: Transaction[],
-	conflicts: Conflict<Transaction>[],
-	versions: { base: CashGuardData; ours: CashGuardData; theirs: CashGuardData },
-): Transaction[] {
-	const groupOfSub = new Map<Id, Transaction>();
-	for (const group of merged) {
-		for (const sub of group.subTransactions ?? []) {
-			if (groupOfSub.has(sub.id)) throw new Error(`Transaction ${sub.id} ended up in two groups; moving between groups isn't supported by the merge`);
-			groupOfSub.set(sub.id, group);
-		}
-	}
-	return merged.filter((t) => {
-		const group = groupOfSub.get(t.id);
-		if (!group) return true;
-		const topLevel = (data: CashGuardData) => data.transactions.find((x) => x.id === t.id);
-		// replaces a conflict the record may already have, since this one decides what's kept
-		const earlier = conflicts.findIndex((c) => c.key === t.id);
-		if (earlier !== -1) conflicts.splice(earlier, 1);
-		conflicts.push({ reason: 'moved-into-group', key: t.id, base: topLevel(versions.base), ours: topLevel(versions.ours), theirs: topLevel(versions.theirs), kept: group });
-		return false;
-	});
-}
-
 function usedCategoryIds(transactions: readonly Transaction[], recurring: readonly Recurring[]): Set<Id> {
-	return new Set([...transactions.flatMap((t) => [t.categoryId, ...(t.subTransactions ?? []).map((s) => s.categoryId)]), ...recurring.map((r) => r.categoryId)]);
+	return new Set([...transactions.map((t) => t.categoryId), ...recurring.map((r) => r.categoryId)]);
 }
 
 /**
@@ -215,7 +190,7 @@ export function merge(base: CashGuardData | null, ours: CashGuardData, theirs: C
 	const categories = mergeRecords(CATEGORIES, b.categories, ours.categories, theirs.categories);
 	const accounts = mergeRecords(ACCOUNTS, b.accounts, ours.accounts, theirs.accounts);
 	const recurring = mergeRecords(RECURRING, b.recurring, ours.recurring, theirs.recurring);
-	const mergedTransactions = dropTransactionsMovedIntoGroups(transactions.merged, transactions.conflicts, { base: b, ours, theirs });
+	const mergedTransactions = transactions.merged;
 
 	// restore deleted categories that merged transactions or recurring transactions still use
 	const present = new Set<Id>([NO_CATEGORY, ...categories.merged.map((c) => c.id)]);

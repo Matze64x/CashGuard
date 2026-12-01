@@ -53,10 +53,7 @@ const data = build([
 	tx('2026-01-05', 'Supermarket', -2000, FOOD),
 	tx('2026-01-31', 'Rent January', -80000, RENT),
 	tx('2026-02-01', 'Salary', 300000),
-	{
-		...tx('2026-02-10', 'Weekly shop', 0),
-		subTransactions: [tx('2026-02-10', 'Food', -4000, FOOD), tx('2026-02-11', 'Bottle deposit', 225)],
-	},
+	tx('2026-02-10', 'Weekly shop', -3775),
 ]);
 const filter = (changes: Partial<Filter>): Filter => ({ ...NO_FILTER, ...changes });
 const descriptions = (f: Filter) => applyFilter(data.transactions, categories, f).transactions.map((t) => t.description);

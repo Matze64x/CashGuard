@@ -1,7 +1,8 @@
 <!--
 	The transaction list: search, keyboard navigation (j/k or arrows), and new/edit/copy/delete.
 	Deleting needs no confirmation because it can be undone (Mod+Z). Above it, a banner when
-	recurring transactions are due.
+	recurring transactions are due. Linked transactions show their booked amount and, if it
+	differs, what they count as (the filter and the total go by that, like the statistics).
 -->
 <script lang="ts">
 	import {
@@ -9,9 +10,10 @@
 		adjustAccount,
 		applyFilter,
 		cents,
+		counted,
 		deleteTransaction,
-		draftTotal,
 		isFiltered,
+		linkedWith,
 		NO_CATEGORY,
 		sumCents,
 		today,
@@ -30,6 +32,7 @@
 	import { formatDate, formatEuro, plural } from './display';
 	import { filter } from './filter.svelte';
 	import FilterBar from './FilterBar.svelte';
+	import LinkDialog from './LinkDialog.svelte';
 	import TransactionEditor from './TransactionEditor.svelte';
 	import type { Workspace } from './workspace.svelte';
 
@@ -71,8 +74,10 @@
 	// do the accounts still match the transactions? (only worth showing once there are accounts)
 	const accountsDifference = $derived(data.accounts.length === 0 ? null : sumCents(data.accounts.map((a) => a.amount)) - totalAmount(data.transactions));
 
-	// what the shared filter selects (a split transaction counts as one, by its own fields)
-	const result = $derived(applyFilter(data.transactions, data.categories, filter.current));
+	// what the shared filter selects, by what the transactions count as (see core/links.ts)
+	const result = $derived(applyFilter(counted(data.transactions), data.categories, filter.current));
+	/** The transactions as stored (booked amounts), by id: the list's rows are the counted copies */
+	const stored = $derived(new Map(data.transactions.map((t) => [t.id, t])));
 	const visible = $derived(result.transactions);
 	const filtered = $derived(isFiltered(filter.current));
 
@@ -93,20 +98,23 @@
 		editing = { title: 'New transaction', id: null, draft: blankDraft(date), key: editorKey++ };
 	}
 
-	function openEdit(t: Transaction | undefined) {
+	function openEdit(row: Transaction | undefined) {
+		const t = row && stored.get(row.id);
 		if (t) editing = { title: 'Edit transaction', id: t.id, draft: toDraft(t), key: editorKey++, original: t };
 	}
 
+	/** The transaction whose links are shown */
+	let linking = $state<Id | null>(null);
+
+	function closeLinks() {
+		linking = null;
+		list.focus();
+	}
+
 	/** A new transaction like the selected one, dated today: quick for recurring entries */
-	function openCopy(t: Transaction | undefined) {
-		if (!t) return;
-		const draft = toDraft(t);
-		editing = {
-			title: 'New transaction (copy)',
-			id: null,
-			draft: { ...draft, date: today(), subTransactions: draft.subTransactions?.map(({ id: _, ...s }) => ({ ...s, date: today() })) },
-			key: editorKey++,
-		};
+	function openCopy(row: Transaction | undefined) {
+		const t = row && stored.get(row.id);
+		if (t) editing = { title: 'New transaction (copy)', id: null, draft: { ...toDraft(t), date: today() }, key: editorKey++ };
 	}
 
 	/** Why saving failed: shown in the editor (a notice would be hidden behind it) */
@@ -141,7 +149,7 @@
 					const result = addTransaction(d, draft, now);
 					created = result.id;
 					if (!account) return result.data;
-					const adjusted = adjustAccount(result.data, account.id, draftTotal(draft), now);
+					const adjusted = adjustAccount(result.data, account.id, draft.amount, now);
 					balance = adjusted.accounts.find((a) => a.id === account.id)!.amount;
 					return adjusted;
 				});
@@ -174,11 +182,33 @@
 		onmakerecurring(template);
 	}
 
+	/** "Link…" in the editor: saves the transaction's changes first, then shows its links */
+	async function link(edited: TransactionDraft) {
+		const target = editing;
+		if (!target || target.id === null || saving) return;
+		const id = target.id;
+		saving = true;
+		failure = null;
+		const saved = await attempt(fail, () => workspace.edit(`Edit “${edited.description || 'transaction'}”`, (d, now) => updateTransaction(d, id, edited, now, target.original)));
+		saving = false;
+		if (!saved) return;
+		editing = null;
+		selectedId = id;
+		linking = id;
+	}
+
+	/** For the editor: how many others a transaction is linked with, and what it counts as */
+	function linkInfo(id: Id) {
+		const others = linkedWith(data, id).length - 1;
+		const share = counted(data.transactions).find((t) => t.id === id);
+		return others > 0 && share ? { others, counted: share.amount } : null;
+	}
+
 	async function remove(t: Transaction | undefined) {
 		if (!t) return;
 		const next = visible[selectedIndex + 1] ?? visible[selectedIndex - 1];
 		const label = t.description || 'transaction';
-		if (await attempt(showError, () => workspace.edit(`Delete “${label}”`, (d) => deleteTransaction(d, t.id)))) {
+		if (await attempt(showError, () => workspace.edit(`Delete “${label}”`, (d, now) => deleteTransaction(d, t.id, now)))) {
 			selectedId = next?.id ?? null;
 			notify(`Deleted “${label}”.`, true);
 		}
@@ -192,6 +222,7 @@
 			...[
 				{ keys: ['Enter', 'e'], description: 'Edit the selected transaction', run: () => openEdit(selected) },
 				{ keys: ['c'], description: 'New transaction like the selected one (copy)', run: () => openCopy(selected) },
+				{ keys: ['l'], description: 'Link the selected transaction with others', run: () => void (linking = selected!.id) },
 				{ keys: ['Delete', 'Backspace'], description: `Delete the selected transaction (undo with ${displayKeys('Mod+z')})`, run: () => void remove(selected) },
 			].map((s) => ({ ...s, group: 'Transactions', focusIn: () => listElement, visible: () => active, when: () => active && !!selected })),
 		]),
@@ -245,18 +276,22 @@
 	onopen={openEdit}
 >
 	{#snippet row(t)}
+		{@const booked = stored.get(t.id)?.amount ?? t.amount}
 		<div class="row" style:--category={categories.get(t.categoryId)?.color ?? 'transparent'}>
 			<span class="date">{formatDate(t.date)}</span>
 			<span class="description">
 				{t.description || '—'}
-				{#if t.subTransactions}<span class="badge">{plural(t.subTransactions.length, 'part')}</span>{/if}
+				{#if t.link !== null && linkedWith(data, t.id).length > 0}<span class="badge" title="Linked">linked</span>{/if}
 			</span>
 			<span class="meta">
 				<span class="category">
 					<span class="dot"></span>{categories.get(t.categoryId)?.name ?? ''}
 				</span>
 			</span>
-			<span class="amount" class:income={!hidden && t.amount > 0} class:expense={!hidden && t.amount < 0} class:hidden>{money(t.amount)}</span>
+			<span class="amount" class:income={!hidden && booked > 0} class:expense={!hidden && booked < 0} class:hidden>
+				{money(booked)}
+				{#if booked !== t.amount}<span class="counts">counts {money(t.amount)}</span>{/if}
+			</span>
 		</div>
 	{/snippet}
 	{#snippet empty()}
@@ -277,8 +312,14 @@
 			onmakerecurring={editing.id === null ? undefined : (template, edited) => void makeRecurring(template, edited)}
 			ondelete={editing.original && fromEditor(remove, editing.original)}
 			oncopy={editing.original && fromEditor(openCopy, editing.original)}
+			onlink={editing.id === null ? undefined : (edited) => void link(edited)}
+			linked={editing.id === null ? null : linkInfo(editing.id)}
 		/>
 	{/key}
+{/if}
+
+{#if linking !== null}
+	<LinkDialog {workspace} id={linking} onclose={closeLinks} />
 {/if}
 
 <style>
@@ -411,6 +452,11 @@
 		background: var(--category);
 		border-radius: 50%;
 		margin-right: 0.4rem;
+	}
+	.counts {
+		display: block;
+		color: var(--muted);
+		font-size: 0.8rem;
 	}
 	.badge {
 		margin-left: 0.4rem;
