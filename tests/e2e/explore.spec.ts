@@ -149,6 +149,11 @@ test('the breakdown: a category filters, then its descriptions show; income on r
 });
 
 test('by category: clicking a category in the chart filters by it', async ({ page }) => {
+	// in the fixture's last month, so the last stack has expenses
+	await page.clock.setFixedTime(new Date('2026-11-20T12:00:00'));
+	await page.reload();
+	await page.keyboard.press('g');
+	await page.keyboard.press('e');
 	await page.getByRole('radio', { name: 'By category' }).check();
 	const box = (await chart(page).boundingBox())!;
 	// the bottom of the last month's stack (the x axis is 56 px above the chart's bottom edge); hover
