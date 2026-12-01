@@ -12,6 +12,7 @@
 	import { settings } from './settings.svelte';
 	import { APP_VERSION, updates } from './updates.svelte';
 	import { Devices } from 'keel/sync';
+	import { log } from 'keel/log';
 	import type { CashGuardSync } from './sync';
 	import type { Workspace } from './workspace.svelte';
 
@@ -44,6 +45,8 @@
 	const sample = today();
 	const location = isDesktop ? dataLocation().catch(() => null) : null;
 	let confirmingClear = $state(false);
+	/** "Copy log": whether it worked (null: not tried) */
+	let logCopied = $state<boolean | null>(null);
 
 	/** Why choosing the backup file failed (shown here: a notice would be behind the dialog) */
 	let failure = $state<string | null>(null);
@@ -112,6 +115,12 @@
 		<hr />
 		<h3>App</h3>
 		<p class="muted version">Version {APP_VERSION}</p>
+		<div class="row">
+			<!-- (copy() right in the click: Safari allows the clipboard only during the tap) -->
+			<button type="button" onclick={() => void log.copy().then((ok) => (logCopied = ok))}>Copy log</button>
+			{#if logCopied === true}<span class="muted status" role="status">Log copied. Paste it into a message.</span>{/if}
+		</div>
+		{#if logCopied === false}<p class="error" role="alert">Can’t copy the log here.</p>{/if}
 		{#if updates.supported}
 			<div class="row">
 				{#if updates.available && updates.manual}
