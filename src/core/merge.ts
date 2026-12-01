@@ -23,8 +23,10 @@
  * contents decides. So the merged data doesn't depend on which device merges (only the order of
  * categories and accounts does: ours first).
  *
- * Links need no rule of their own: two sides that linked a transaction differently keep the later
- * one (a conflict like any other), and a link left with a single transaction counts as none.
+ * A transaction's link (with its weight) merges separately from its other fields, like an
+ * account's balance: a link changed on one side and the description on the other are both kept,
+ * without a conflict; also when the rest conflicts, a link changed on one side only is kept. Two
+ * different links take the later version. A link left with a single transaction counts as none.
  *
  * Afterwards:
  * - a category that was deleted but is still used by a merged transaction or recurring transaction
@@ -131,11 +133,32 @@ export function byKey<T>(keys: (records: readonly T[]) => string[], records: rea
 	return new Map(records.map((r, i) => [k[i]!, r]));
 }
 
-const TRANSACTIONS: RecordKind<Transaction> = { keys: RECORD_KEYS.transactions, compareEdited: (a, b) => a.edited - b.edited };
+const TRANSACTIONS: RecordKind<Transaction> = {
+	keys: RECORD_KEYS.transactions,
+	compareEdited: (a, b) => a.edited - b.edited,
+	combine: combineTransactions,
+	settle: (kept, ours, theirs, base) => {
+		const link = base && pick(linkPart(base), linkPart(ours), linkPart(theirs));
+		return link ? { ...kept, ...link.value } : kept;
+	},
+};
 const CATEGORIES: RecordKind<Category> = { keys: RECORD_KEYS.categories, compareEdited: () => 0 };
 /** Which of two versions to take of a part of a record: the changed one, if only one side changed it */
 function pick<V>(base: V, ours: V, theirs: V): { value: V } | null {
 	return deepEqual(ours, base) ? { value: theirs } : deepEqual(theirs, base) || deepEqual(ours, theirs) ? { value: ours } : null;
+}
+
+/** A transaction's link and weight, which merge separately from the rest */
+const linkPart = (t: Transaction) => ({ link: t.link, weight: t.weight });
+/** A transaction without its link, weight and edit time */
+const content = ({ link: _l, weight: _w, edited: _e, ...rest }: Transaction) => rest;
+
+/** A transaction's link and the rest of it change independently; the edit time is the later one */
+function combineTransactions(base: Transaction | undefined, ours: Transaction, theirs: Transaction): Transaction | null {
+	if (!base) return null;
+	const link = pick(linkPart(base), linkPart(ours), linkPart(theirs));
+	const rest = pick(content(base), content(ours), content(theirs));
+	return link && rest ? { ...rest.value, ...link.value, edited: Math.max(ours.edited, theirs.edited) as Transaction['edited'] } : null;
 }
 
 /** An account's name, and its balance with the time it was updated, change independently */

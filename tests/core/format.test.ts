@@ -48,6 +48,7 @@ function doc(transaction: Record<string, unknown> = {}, extra: Record<string, un
 				Added: '01.01.2026 10:00:00',
 				Edited: '01.01.2026 10:00:00',
 				Link: '',
+				Weight: '',
 				...transaction,
 			},
 		],
@@ -96,7 +97,7 @@ describe('round trip (byte-identical, as the former C++ client wrote them)', () 
 	});
 
 	it('sorts transactions newest first; reads and writes links', () => {
-		const t = (id: string, date: string, link: string) => ({ ID: id, Date: date, Category: '0', Amount: '-1.00', Description: id, Added: '01.01.2020 00:00:00', Edited: '01.01.2020 00:00:00', Link: link });
+		const t = (id: string, date: string, link: string) => ({ ID: id, Date: date, Category: '0', Amount: '-1.00', Description: id, Added: '01.01.2020 00:00:00', Edited: '01.01.2020 00:00:00', Link: link, Weight: '' });
 		const content = JSON.stringify({ Version: FORMAT_VERSION, Categories: [], Accounts: [], Recurring: [], Transactions: [t('5', '01.01.2020', ''), t('6', '01.01.2021', '77'), t('7', '02.01.2020', '77')] });
 		const data = parsed(content);
 		expect(data.transactions.map((x) => [x.id, x.link])).toEqual([['6', '77'], ['7', '77'], ['5', null]]);
@@ -132,6 +133,9 @@ describe('validation', () => {
 		expect(errorsOf(parseCashGuard(doc({}, { Accounts: ['x'] })))).toEqual(['Accounts[0]: Must be an object']);
 		expect(errorsOf(parseCashGuard(doc({ Link: 'x' })))).toEqual(['Transactions[0].Link: Invalid link id (or empty: none): "x"']);
 		expect(errorsOf(parseCashGuard(doc({ Link: undefined })))).toEqual(['Transactions[0].Link: Missing']);
+		for (const weight of ['-1', '0,5', '0.12345', '1000000.0001', '.5', 'x'])
+			expect(errorsOf(parseCashGuard(doc({ Link: '7', Weight: weight })))).toEqual([`Transactions[0].Weight: Invalid weight (e.g. 0.5, or empty: none): "${weight}"`]);
+		expect(parsed(doc({ Link: '7', Weight: '0.5' })).transactions[0]!.weight).toBe(5000);
 		expect(errorsOf(parseCashGuard(doc({ Description: 'a\u0000b' })))).toEqual(['Transactions[0].Description: Must not contain a NUL character']);
 		expect(errorsOf(parseCashGuard(' '))[0]).toMatch(/^: Not valid JSON/);
 	});

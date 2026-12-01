@@ -22,6 +22,7 @@ test('a long list: only rows near the screen exist, and keys reach both ends', a
 			Added: '21.11.2026 10:00:00',
 			Edited: '21.11.2026 10:00:00',
 			Link: '',
+			Weight: '',
 		};
 	});
 	const file = testInfo.outputPath('large.json');

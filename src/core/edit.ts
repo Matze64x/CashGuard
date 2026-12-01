@@ -14,7 +14,7 @@ import { isCivilDate, type CivilDate, type UtcSeconds } from './dates';
 import { deepEqual } from './equal';
 import { newId, NO_CATEGORY, type Id } from './ids';
 import { addCents, type Cents } from './money';
-import { sortNewestFirst, type Account, type CashGuardData, type Category, type Recurring, type Transaction } from './model';
+import { MAX_WEIGHT, sortNewestFirst, type Account, type CashGuardData, type Category, type Recurring, type Transaction } from './model';
 import { isValidSchedule, nextOccurrence } from './recurring';
 
 /** What the user edits of a transaction; ids, timestamps and its link are managed here. */
@@ -46,7 +46,7 @@ export function cleanText(text: string): string {
 	return text.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '\ufffd').replaceAll('\0', '');
 }
 
-function build(data: CashGuardData, draft: TransactionDraft, base: Pick<Transaction, 'id' | 'added' | 'link'>, now: UtcSeconds): Transaction {
+function build(data: CashGuardData, draft: TransactionDraft, base: Pick<Transaction, 'id' | 'added' | 'link' | 'weight'>, now: UtcSeconds): Transaction {
 	checkCategory(data, draft.categoryId);
 	return {
 		id: base.id,
@@ -57,12 +57,13 @@ function build(data: CashGuardData, draft: TransactionDraft, base: Pick<Transact
 		added: base.added,
 		edited: now,
 		link: base.link,
+		weight: base.weight,
 	};
 }
 
 export function addTransaction(data: CashGuardData, draft: TransactionDraft, now: UtcSeconds): { data: CashGuardData; id: Id } {
 	const id = newId(usedIds(data));
-	const transaction = build(data, draft, { id, added: now, link: null }, now);
+	const transaction = build(data, draft, { id, added: now, link: null, weight: null }, now);
 	return { data: { ...data, transactions: sortNewestFirst([...data.transactions, transaction]) }, id };
 }
 
@@ -99,14 +100,17 @@ export function toDraft(t: Transaction): TransactionDraft {
 
 // ------------------------------------------------------------------------------------- links
 
-/** Sets transactions' links (by id; unchanged ones stay as they are) and stamps them edited */
+/**
+ * Sets transactions' links (by id; unchanged ones stay as they are) and stamps them edited. A
+ * weight belongs to its link: one that changes link loses it.
+ */
 function relink(data: CashGuardData, links: ReadonlyMap<Id, Id | null>, now: UtcSeconds): CashGuardData {
 	let changed = false;
 	const transactions = data.transactions.map((t) => {
 		const link = links.get(t.id);
 		if (link === undefined || link === t.link) return t;
 		changed = true;
-		return { ...t, link, edited: now };
+		return { ...t, link, weight: null, edited: now };
 	});
 	return changed ? { ...data, transactions } : data;
 }
@@ -137,11 +141,25 @@ export function linkTransactions(data: CashGuardData, id: Id, other: Id, now: Ut
 	const t = transactionWith(data, id);
 	const o = transactionWith(data, other);
 	if (t === o) throw new EditError('A transaction can’t be linked with itself.');
-	if (t.link !== null && t.link === o.link) return data;
-	// (a link of `other` that has only it counts as none: it's simply reused)
-	const link = t.link ?? o.link ?? newId(new Set(data.transactions.flatMap((x) => (x.link === null ? [] : [x.link]))));
+	// (a link with a single transaction counts as none, e.g. one a sync left behind)
+	const shared = (x: Transaction) => (x.link !== null && data.transactions.some((y) => y !== x && y.link === x.link) ? x.link : null);
+	const [tLink, oLink] = [shared(t), shared(o)];
+	if (tLink !== null && tLink === oLink) return data;
+	const link = tLink ?? oLink ?? newId(new Set(data.transactions.flatMap((x) => (x.link === null ? [] : [x.link]))));
 	const linked = relink(data, new Map([[t.id, link], [o.id, link]]), now);
 	return withoutLoneLinks(linked, [o.link], now);
+}
+
+/**
+ * Sets a linked transaction's weight (in ten-thousandths, see `links.ts`; null: none). Returns the
+ * data unchanged if it's the same.
+ */
+export function setWeight(data: CashGuardData, id: Id, weight: number | null, now: UtcSeconds): CashGuardData {
+	const t = transactionWith(data, id);
+	if (t.link === null) throw new EditError('Only a linked transaction has a weight.');
+	if (weight !== null && !(Number.isSafeInteger(weight) && weight >= 0 && weight <= MAX_WEIGHT)) throw new EditError('Invalid weight');
+	if (weight === t.weight) return data;
+	return { ...data, transactions: data.transactions.map((x) => (x === t ? { ...t, weight, edited: now } : x)) };
 }
 
 /** Takes a transaction out of its link; the last one left is unlinked too */

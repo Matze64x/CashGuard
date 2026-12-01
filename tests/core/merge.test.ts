@@ -22,7 +22,7 @@ import { randomDocument, randomEdit } from './random-data';
 
 // --- small builders: ids are short strings, times are small numbers so "later" is easy to read
 
-function tx(id: string, fields: { amount?: number; edited?: number; category?: string; link?: string } = {}): Transaction {
+function tx(id: string, fields: { amount?: number; edited?: number; category?: string; link?: string; weight?: number } = {}): Transaction {
 	return {
 		id: id as Id,
 		date: '2026-01-01' as CivilDate,
@@ -32,6 +32,7 @@ function tx(id: string, fields: { amount?: number; edited?: number; category?: s
 		added: 0 as UtcSeconds,
 		edited: (fields.edited ?? 0) as UtcSeconds,
 		link: (fields.link ?? null) as Id | null,
+		weight: fields.weight ?? null,
 	};
 }
 const cat = (id: string, name = `c${id}`): Category => ({ id: id as Id, name, color: '#000000FF' });
@@ -174,12 +175,34 @@ const scenarios: Scenario[] = [
 		conflicts: ['1:deleted-and-changed'],
 	},
 	{
-		name: 'links: linked on one side, edited on the other -> both are fields of one record: the later wins',
+		name: 'links: linked on one side, edited on the other -> both kept, without a conflict',
 		base: data({ t: [tx('1'), tx('2')] }),
 		ours: data({ t: [tx('1', { edited: 1, link: '9' }), tx('2', { edited: 1, link: '9' })] }),
 		theirs: data({ t: [tx('1', { amount: -5, edited: 2 }), tx('2')] }),
-		expected: data({ t: [tx('1', { amount: -5, edited: 2 }), tx('2', { edited: 1, link: '9' })] }),
+		expected: data({ t: [tx('1', { amount: -5, edited: 2, link: '9' }), tx('2', { edited: 1, link: '9' })] }),
+	},
+	{
+		name: 'links: both sides changed the rest, one side the link -> the later rest, the changed link',
+		base: data({ t: [tx('1', { link: '9' }), tx('2', { link: '9' })] }),
+		ours: data({ t: [tx('1', { amount: -3, edited: 3, weight: 5000, link: '9' }), tx('2', { link: '9' })] }),
+		theirs: data({ t: [tx('1', { amount: -5, edited: 2, link: '9' }), tx('2', { link: '9' })] }),
+		expected: data({ t: [tx('1', { amount: -3, edited: 3, weight: 5000, link: '9' }), tx('2', { link: '9' })] }),
 		conflicts: ['1:changed-on-both-sides'],
+	},
+	{
+		name: 'links: the rest changed on both sides (theirs later), the link only on ours -> theirs, with our link',
+		base: data({ t: [tx('1', { link: '9' }), tx('2', { link: '9' })] }),
+		ours: data({ t: [tx('1', { amount: -3, edited: 2, weight: 0, link: '9' }), tx('2', { link: '9' })] }),
+		theirs: data({ t: [tx('1', { amount: -5, edited: 3, link: '9' }), tx('2', { link: '9' })] }),
+		expected: data({ t: [tx('1', { amount: -5, edited: 3, weight: 0, link: '9' }), tx('2', { link: '9' })] }),
+		conflicts: ['1:changed-on-both-sides'],
+	},
+	{
+		name: 'links: unlinked on one side (the other one restamped), its amount edited on the other -> both kept',
+		base: data({ t: [tx('1', { link: '9' }), tx('2', { link: '9' })] }),
+		ours: data({ t: [tx('1', { edited: 3 }), tx('2', { edited: 3 })] }),
+		theirs: data({ t: [tx('1', { amount: -7, edited: 2, link: '9' }), tx('2', { link: '9' })] }),
+		expected: data({ t: [tx('1', { amount: -7, edited: 3 }), tx('2', { edited: 3 })] }),
 	},
 	{
 		name: 'links: linked differently on both sides -> the later wins per transaction',
@@ -420,16 +443,26 @@ describe('merge properties (random documents and edits)', () => {
 		}
 	});
 
-	it('a record both sides changed differently is always reported', () => {
+	it('a record both sides changed differently is always reported, unless both changes are kept (a link and the rest of a transaction)', () => {
+		const linkPart = (x: Transaction) => ({ link: x.link, weight: x.weight });
+		const content = ({ link: _l, weight: _w, edited: _e, ...rest }: Transaction) => rest;
+		/** The part as merged without a conflict: the side that changed it (only one may have) */
+		const changedSide = <P>(b: P, o: P, t: P): P | undefined => (deepEqual(o, b) ? t : deepEqual(t, b) || deepEqual(o, t) ? o : undefined);
 		for (const { base, ours, theirs } of cases) {
-			const { conflicts } = merge(base, ours, theirs);
+			const { data: merged, conflicts } = merge(base, ours, theirs);
 			const reported = new Set<string>([...conflicts.transactions, ...conflicts.categories].map((c) => c.key));
 			const byId = <T extends { id: Id }>(rs: readonly T[]) => new Map<string, T>(rs.map((r) => [r.id, r]));
 			for (const kind of ['transactions', 'categories'] as const) {
 				const [b, o, t] = [base, ours, theirs].map((d) => byId<Transaction | Category>(d[kind]));
 				for (const id of new Set([...o!.keys(), ...t!.keys()])) {
 					const [vb, vo, vt] = [b!.get(id), o!.get(id), t!.get(id)];
-					if (!deepEqual(vo, vb) && !deepEqual(vt, vb) && !deepEqual(vo, vt)) expect(reported.has(id), `${kind} ${id}`).toBe(true);
+					if (deepEqual(vo, vb) || deepEqual(vt, vb) || deepEqual(vo, vt) || reported.has(id)) continue;
+					// not reported: only a transaction whose link and rest each changed on one side, both kept
+					expect(kind, `${kind} ${id}`).toBe('transactions');
+					const [tb, to, tt] = [vb, vo, vt] as [Transaction, Transaction, Transaction];
+					const m = merged.transactions.find((x) => x.id === id)!;
+					expect(content(m)).toEqual(changedSide(content(tb), content(to), content(tt)));
+					expect(linkPart(m)).toEqual(changedSide(linkPart(tb), linkPart(to), linkPart(tt)));
 				}
 			}
 		}
@@ -452,9 +485,11 @@ describe('merge properties (random documents and edits)', () => {
 	it('every kept version of a conflict is in the result and comes from one of the sides', () => {
 		for (const { base, ours, theirs } of cases) {
 			const { data: m, conflicts } = merge(base, ours, theirs);
+			// (a transaction's link merges on its own: the rest comes from one side)
+			const rest = (x: Transaction | undefined) => x && { ...x, link: null, weight: null };
 			for (const c of conflicts.transactions) {
 				expect(m.transactions).toContainEqual(c.kept);
-				expect([c.ours, c.theirs]).toContainEqual(c.kept);
+				expect([rest(c.ours), rest(c.theirs)]).toContainEqual(rest(c.kept));
 			}
 			for (const c of conflicts.categories) {
 				expect(m.categories).toContainEqual(c.kept);

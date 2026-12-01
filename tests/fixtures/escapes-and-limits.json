@@ -31,7 +31,8 @@
             "Description": "\u0001\u001F control characters",
             "Added": "01.01.2026 10:00:00",
             "Edited": "01.01.2026 10:00:00",
-            "Link": ""
+            "Link": "",
+            "Weight": ""
         },
         {
             "ID": "4",
@@ -41,7 +42,8 @@
             "Description": "quote \" and backslash \\ and slash /",
             "Added": "01.01.2026 10:00:00",
             "Edited": "01.01.2026 10:00:00",
-            "Link": "18446744073709551615"
+            "Link": "18446744073709551615",
+            "Weight": "0.0001"
         },
         {
             "ID": "3",
@@ -51,7 +53,8 @@
             "Description": "newline\nand tab\tand CR\r and \b and \f",
             "Added": "01.01.2026 10:00:00",
             "Edited": "01.01.2026 10:00:00",
-            "Link": "18446744073709551615"
+            "Link": "18446744073709551615",
+            "Weight": "1000000"
         },
         {
             "ID": "2",
@@ -61,7 +64,8 @@
             "Description": "DEL , line separator  , NBSP  ",
             "Added": "01.01.2026 10:00:00",
             "Edited": "01.01.2026 10:00:00",
-            "Link": ""
+            "Link": "",
+            "Weight": ""
         },
         {
             "ID": "1",
@@ -71,7 +75,8 @@
             "Description": "Müsli 寿司 🍕 👨‍👩‍👧",
             "Added": "01.01.2026 10:00:00",
             "Edited": "01.01.2026 10:00:00",
-            "Link": ""
+            "Link": "",
+            "Weight": ""
         }
     ]
 }

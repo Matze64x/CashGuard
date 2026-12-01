@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cents, counted, countedShares, linkGroups, sumCents, type CivilDate, type Id, type Transaction, type UtcSeconds } from '../../src/core';
+import { cents, counted, countedShares, formatWeight, linkGroups, parseWeight, sumCents, type CivilDate, type Id, type Transaction, type UtcSeconds } from '../../src/core';
 import { randomDocument } from './random-data';
 
 const shares = (...amounts: number[]) => countedShares(amounts.map(cents));
@@ -13,6 +13,7 @@ const tx = (id: string, amount: number, link: string | null = null): Transaction
 	added: 0 as UtcSeconds,
 	edited: 0 as UtcSeconds,
 	link: link as Id | null,
+	weight: null,
 });
 
 describe('what linked transactions count as', () => {
@@ -48,11 +49,47 @@ describe('what linked transactions count as', () => {
 		}
 	});
 
+	it('a side adding up beyond the safe range neither overflows nor throws', () => {
+		const max = Number.MAX_SAFE_INTEGER;
+		// net -1, shared by amount: the large one takes it
+		expect(shares(max, -max, -1)).toEqual([0, -1, 0]);
+		// a net beyond what cents can hold: counted as booked
+		expect(shares(max, max)).toEqual([max, max]);
+	});
+
 	it('stays exact with large amounts (beyond what doubles multiply exactly)', () => {
 		const big = 4_000_000_000_000;
 		const result = shares(-big, -big - 1, big);
 		expect(sumCents(result)).toBe(-big - 1);
 		expect(result[2]).toBe(0);
+	});
+});
+
+describe('weights', () => {
+	const weighted = (amounts: number[], weights: (number | null)[]) => countedShares(amounts.map(cents), weights);
+
+	it('a returned present with weight 0: the shirt from the same order takes the whole net', () => {
+		// present -50, shirt -30, refund +50
+		expect(weighted([-5000, -3000, 5000], [0, null, null])).toEqual([0, -3000, 0]);
+	});
+
+	it('share by weight once one has a weight (none = 1); fractions are exact', () => {
+		expect(weighted([-1000, -1000, -1000, 2000], [5000, null, null, null])).toEqual([-200, -400, -400, 0]);
+		expect(weighted([-6000, -1000], [20000, 10000])).toEqual([-4667, -2333]);
+	});
+
+	it('weights on the side that counts 0 change nothing; all 0 on the sharing side: by amount', () => {
+		expect(weighted([15000, -12000, -8000], [0, null, null])).toEqual([0, -3000, -2000]);
+		expect(weighted([-3000, -1000, 2000], [0, 0, null])).toEqual([-1500, -500, 0]);
+	});
+
+	it('parses and formats weights exactly, with a comma or a dot', () => {
+		expect(parseWeight('0,5')).toBe(5000);
+		expect(parseWeight(' 2.25 ')).toBe(22500);
+		expect(parseWeight('0.0001')).toBe(1);
+		expect(parseWeight('1000000')).toBe(1_000_000_0000);
+		for (const bad of ['-1', '0.00001', '1000000.0001', '', 'x', '1e3']) expect(parseWeight(bad)).toBeNull();
+		expect([5000, 22500, 1, 0, 10000].map(formatWeight)).toEqual(['0.5', '2.25', '0.0001', '0', '1']);
 	});
 });
 

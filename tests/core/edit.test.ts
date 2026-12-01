@@ -13,6 +13,7 @@ import {
 	lastUseOf,
 	linkedWith,
 	linkTransactions,
+	setWeight,
 	NO_CATEGORY,
 	parseCashGuard,
 	serializeCashGuard,
@@ -103,6 +104,41 @@ describe('transactions', () => {
 		data = linkTransactions(data, c, b, at(810));
 		expect(linkedWith(data, a).map((t) => t.id).sort()).toEqual([a, b, c].sort());
 		expect(isValidFile(data)).toBe(true);
+	});
+
+	it('a link a sync left with a single transaction counts as none: linking from it joins the other link', () => {
+		let data = empty;
+		const ids: Id[] = [];
+		for (let i = 0; i < 3; i++) {
+			const added = addTransaction(data, draft(), at(100));
+			data = added.data;
+			ids.push(added.id);
+		}
+		const [z, w, v] = ids as [Id, Id, Id];
+		data = linkTransactions(data, w, v, at(200));
+		// z alone in a link of its own (as a merge can leave it)
+		data = { ...data, transactions: data.transactions.map((t) => (t.id === z ? { ...t, link: '7' as Id } : t)) };
+		expect(linkedWith(data, z)).toEqual([]);
+		data = linkTransactions(data, z, w, at(300));
+		expect(linkedWith(data, v).map((t) => t.id).sort()).toEqual([z, w, v].sort());
+	});
+
+	it('weights: only while linked; changing link drops it; unchanged is a no-op', () => {
+		const first = addTransaction(empty, draft(), at(100));
+		const second = addTransaction(first.data, draft(), at(100));
+		const third = addTransaction(second.data, draft(), at(100));
+		expect(() => setWeight(third.data, first.id, 5000, at(150))).toThrow(EditError);
+		let data = linkTransactions(third.data, first.id, second.id, at(200));
+		data = setWeight(data, first.id, 5000, at(300));
+		expect(data.transactions.find((t) => t.id === first.id)).toMatchObject({ weight: 5000, edited: 300 });
+		expect(setWeight(data, first.id, 5000, at(400))).toBe(data);
+		expect(() => setWeight(data, first.id, -1, at(400))).toThrow(EditError);
+		expect(isValidFile(data)).toBe(true);
+		// another one joining keeps it
+		data = linkTransactions(data, third.id, first.id, at(500));
+		expect(data.transactions.find((t) => t.id === first.id)!.weight).toBe(5000);
+		data = unlinkTransaction(data, first.id, at(700));
+		expect(data.transactions.find((t) => t.id === first.id)).toMatchObject({ link: null, weight: null });
 	});
 
 	it('editing a linked transaction keeps its link; a copy is not linked', () => {

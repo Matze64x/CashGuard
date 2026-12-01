@@ -15,6 +15,31 @@ export interface Transaction {
 	 * none. A link with a single transaction is the same as none.
 	 */
 	readonly link: Id | null;
+	/**
+	 * How large a share of its link's net it gets, relative to the others on its side, in
+	 * ten-thousandths (5000 = 0.5); null: none (see `links.ts`). Only set while it's linked.
+	 */
+	readonly weight: number | null;
+}
+
+/** Weights are stored in ten-thousandths: up to 4 decimal places, exact */
+export const WEIGHT_SCALE = 10_000;
+/** The largest weight (in ten-thousandths): 1,000,000 */
+export const MAX_WEIGHT = 1_000_000 * WEIGHT_SCALE;
+
+/** "0,5" or "0.5" → 5000; null if it's not a weight (negative, more than 4 decimals, too large) */
+export function parseWeight(text: string): number | null {
+	const match = /^(\d{1,7})(?:[.,](\d{1,4}))?$/.exec(text.trim());
+	if (!match) return null;
+	const value = Number(match[1]) * WEIGHT_SCALE + Number((match[2] ?? '').padEnd(4, '0'));
+	return value <= MAX_WEIGHT ? value : null;
+}
+
+/** 5000 → "0.5" (the file's form: a dot, no trailing zeros) */
+export function formatWeight(weight: number): string {
+	const whole = Math.floor(weight / WEIGHT_SCALE);
+	const fraction = String(weight % WEIGHT_SCALE).padStart(4, '0').replace(/0+$/, '');
+	return fraction ? `${whole}.${fraction}` : String(whole);
 }
 
 export interface Category {

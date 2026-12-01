@@ -24,6 +24,7 @@ const tx = (id: string, amount = -100, edited = 0): Transaction => ({
 	added: 0 as UtcSeconds,
 	edited: edited as UtcSeconds,
 	link: null,
+	weight: null,
 });
 const acc = (name: string, amount: number, id = name): Account => ({ id: id as Id, name, amount: cents(amount), edited: 0 as UtcSeconds });
 const data = (transactions: Transaction[], accounts: Account[] = []): CashGuardData => ({ categories: [], accounts, recurring: [], transactions: sortNewestFirst(transactions) });

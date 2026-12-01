@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	counted,
 	addTransaction,
 	applyFilter,
 	cents,
@@ -71,16 +72,16 @@ describe('filter', () => {
 		expect(descriptions(filter({ to: d('2026-01-05') }))).toEqual(['Supermarket']);
 	});
 
-	it('treats a split transaction as one, by its own date, category, amount and description', () => {
-		// a part is on the 11th, but the transaction is on the 10th
-		expect(descriptions(filter({ from: d('2026-02-11') }))).toEqual([]);
-		// its part is in Groceries, the transaction itself has no category
-		expect(descriptions(filter({ categories: [FOOD] }))).toEqual(['Supermarket']);
-		expect(descriptions(filter({ categories: [NO_CATEGORY] }))).toEqual(['Weekly shop', 'Salary']);
-		// the parts' descriptions aren't searched
-		expect(descriptions(filter({ text: 'bottle' }))).toEqual([]);
-		const result = applyFilter(data.transactions, categories, filter({ text: 'weekly' }));
-		expect(result.total).toBe(-4000 + 225);
+	it('filters linked transactions by what they count as', () => {
+		const withLink = { ...data, transactions: data.transactions.map((t) => (t.description === 'Supermarket' || t.description === 'Weekly shop' ? { ...t, link: '9' as Id } : t)) };
+		const all = counted(withLink.transactions);
+		// both expenses, the same sign: unchanged
+		expect(applyFilter(all, categories, filter({ text: 'weekly' })).total).toBe(-3775);
+		const refund = addTransaction(withLink, tx('2026-02-12', 'Refund', 2000), 9 as UtcSeconds).data;
+		const linked = { ...refund, transactions: refund.transactions.map((t) => (t.description === 'Refund' ? { ...t, link: '9' as Id } : t)) };
+		const result = applyFilter(counted(linked.transactions), categories, filter({ kind: 'income' }));
+		// the refund counts 0 now: neither income nor expense
+		expect(result.transactions.map((t) => t.description)).toEqual(['Salary']);
 	});
 
 	it('filters by kind and by the amount without its sign', () => {

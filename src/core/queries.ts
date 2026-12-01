@@ -197,7 +197,8 @@ export interface MonthTotals {
 }
 
 /**
- * Income and expenses per month of the `matching` transactions, and the running balance of `all`
+ * Income and expenses per month of the `matching` transactions (counted, with `sides` from the
+ * counted ones), and the running balance of `all` (booked)
  * transactions (the real balance, independent of any filter). Both lists are newest first.
  */
 export function monthlyTotals(matching: readonly Transaction[], all: readonly Transaction[], months: readonly CivilDate[], sides: Sides = categorySides(all)): MonthTotals[] {

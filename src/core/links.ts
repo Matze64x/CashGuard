@@ -5,7 +5,10 @@
  *
  * A link's transactions add up to its net. The side whose sign differs from the net counts as 0;
  * the other side shares the net in proportion to its amounts, rounded to cents so the shares add
- * up to the net exactly. So +150 linked with −120, −80 and −50 (net −100) count as 0, −48, −32 and
+ * up to the net exactly. Weights change the proportions: as soon as one transaction on the sharing
+ * side has a weight, that side shares by weight (one without counts as 1), e.g. a returned present
+ * with weight 0 next to a shirt from the same order: the shirt takes the whole net. If all weights
+ * there are 0, it shares by amount again (the net must go somewhere). So +150 linked with −120, −80 and −50 (net −100) count as 0, −48, −32 and
  * −20; with +300 instead (net +50), the bills count as 0 and the per diem as +50. A link whose
  * transactions all have the same sign changes nothing (e.g. one bank booking entered as two
  * transactions in two categories: the link shows the booking's total).
@@ -15,8 +18,8 @@
  * same as none (one is left over e.g. when a sync conflict decides two links differently).
  */
 import { compareIds, type Id } from './ids';
-import { cents, sumCents, type Cents } from './money';
-import type { Transaction } from './model';
+import { cents, type Cents } from './money';
+import { WEIGHT_SCALE, type Transaction } from './model';
 
 /** The transactions of each link that has at least two, oldest first (by the given order: newest first) */
 export function linkGroups(transactions: readonly Transaction[]): Map<Id, Transaction[]> {
@@ -33,31 +36,40 @@ export function linkGroups(transactions: readonly Transaction[]): Map<Id, Transa
 }
 
 /**
- * What each of a link's transactions counts as (see the header), in the given order. Shares are
- * rounded down (toward 0) and the cents left over go to the largest remainders; ties go to the
- * earlier transaction in the list, so every device gets the same result.
+ * What each of a link's transactions counts as (see the header), in the given order; `weights` in
+ * ten-thousandths (null: none). Shares are rounded down (toward 0) and the cents left over go to
+ * the largest remainders; ties go to the earlier transaction in the list, so every device gets the
+ * same result. Exact for any amounts (BigInt), so even absurd ones can't overflow.
  */
-export function countedShares(amounts: readonly Cents[]): Cents[] {
-	const net = sumCents(amounts);
-	if (net === 0) return amounts.map(() => cents(0));
-	const sign = Math.sign(net);
-	const side = amounts.map((a) => Math.sign(a) === sign);
-	const sideTotal = BigInt(Math.abs(sumCents(amounts.filter((_, i) => side[i]))));
-	const size = BigInt(Math.abs(net));
-	// exact shares as quotient and remainder of |amount| · |net| / |side total|
-	const shares = amounts.map((a, i) => {
-		if (!side[i]) return { whole: 0n, rest: 0n };
-		const product = BigInt(Math.abs(a)) * size;
-		return { whole: product / sideTotal, rest: product % sideTotal };
-	});
+export function countedShares(amounts: readonly Cents[], weights: readonly (number | null)[] = []): Cents[] {
+	const big = amounts.map((a) => BigInt(a));
+	const netBig = big.reduce((sum, a) => sum + a, 0n);
+	if (netBig === 0n) return amounts.map(() => cents(0));
+	// (a net beyond what cents can hold: counted as booked, rather than breaking every view)
+	if (netBig > BigInt(Number.MAX_SAFE_INTEGER) || netBig < -BigInt(Number.MAX_SAFE_INTEGER)) return [...amounts];
+	const negative = netBig < 0n;
+	const side = big.map((a) => (negative ? a < 0n : a > 0n));
+	const magnitude = (a: bigint) => (a < 0n ? -a : a);
+	// the proportions: weights if the side has any (none = 1), else the amounts
+	const weighted = side.some((s, i) => s && (weights[i] ?? null) !== null);
+	let parts = big.map((a, i) => (!side[i] ? 0n : weighted ? BigInt(weights[i] ?? WEIGHT_SCALE) : magnitude(a)));
+	if (weighted && parts.every((p) => p === 0n)) parts = big.map((a, i) => (side[i] ? magnitude(a) : 0n));
+	const total = parts.reduce((sum, p) => sum + p, 0n);
+	const size = magnitude(netBig);
+	// exact shares as quotient and remainder of part · |net| / total
+	const shares = parts.map((p) => ({ whole: (p * size) / total, rest: (p * size) % total }));
 	let left = size - shares.reduce((sum, s) => sum + s.whole, 0n);
-	const order = shares.map((_, i) => i).filter((i) => side[i]).sort((a, b) => (shares[b]!.rest > shares[a]!.rest ? 1 : shares[b]!.rest < shares[a]!.rest ? -1 : a - b));
+	const order = shares
+		.map((_, i) => i)
+		.filter((i) => parts[i]! > 0n)
+		.sort((a, b) => (shares[b]!.rest > shares[a]!.rest ? 1 : shares[b]!.rest < shares[a]!.rest ? -1 : a - b));
 	for (const i of order) {
 		if (left === 0n) break;
 		shares[i]!.whole += 1n;
 		left -= 1n;
 	}
-	return shares.map((s) => cents(sign * Number(s.whole)));
+	// (each share is at most |net|: safe)
+	return shares.map((s) => cents((negative ? -1 : 1) * Number(s.whole)));
 }
 
 const countedLists = new WeakMap<readonly Transaction[], readonly Transaction[]>();
@@ -74,7 +86,10 @@ export function counted(transactions: readonly Transaction[]): readonly Transact
 	for (const group of linkGroups(transactions).values()) {
 		// (in a fixed order, so the rounding doesn't depend on the list's order)
 		const ordered = [...group].sort((a, b) => compareIds(a.id, b.id));
-		const shares = countedShares(ordered.map((t) => t.amount));
+		const shares = countedShares(
+			ordered.map((t) => t.amount),
+			ordered.map((t) => t.weight),
+		);
 		ordered.forEach((t, i) => amounts.set(t.id, shares[i]!));
 	}
 	list = amounts.size === 0 ? transactions : transactions.map((t) => {

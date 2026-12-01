@@ -62,7 +62,8 @@
 	const range = $derived(chartPeriod(all, clock.today));
 	const months = $derived(range.period ? monthsBetween(range.period.from, range.period.to) : []);
 
-	const totals = $derived(monthlyTotals(matching, all, months));
+	// (the balance line is the real one: booked amounts; income and expenses are counted, with their sides)
+	const totals = $derived(monthlyTotals(matching, workspace.data.transactions, months, categorySides(all)));
 
 	/** The current month, if it's in the chart and not over: its index and how to project it */
 	const current = $derived.by(() => {

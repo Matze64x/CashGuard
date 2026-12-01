@@ -8,7 +8,7 @@
 import { formatFileDate, formatFileDateTime, MAX_YEAR, MIN_YEAR, parseFileDate, parseFileDateTime } from './dates';
 import { NO_CATEGORY, parseId, type Id } from './ids';
 import { formatAmount, parseAmount } from './money';
-import { compareTransactions, sortNewestFirst, type Account, type CashGuardData, type Category, type Recurring, type Transaction } from './model';
+import { compareTransactions, formatWeight, parseWeight, sortNewestFirst, type Account, type CashGuardData, type Category, type Recurring, type Transaction } from './model';
 
 /** The only version read (earlier ones were from before the app was in use) */
 export const FORMAT_VERSION = 'cgt_0.7.0';
@@ -23,7 +23,7 @@ export type ParseResult =
 	| { readonly ok: true; readonly data: CashGuardData; readonly warnings: readonly Issue[] }
 	| { readonly ok: false; readonly errors: readonly Issue[]; readonly warnings: readonly Issue[] };
 
-const TRANSACTION_KEYS = ['ID', 'Date', 'Category', 'Amount', 'Description', 'Added', 'Edited', 'Link'];
+const TRANSACTION_KEYS = ['ID', 'Date', 'Category', 'Amount', 'Description', 'Added', 'Edited', 'Link', 'Weight'];
 const RECURRING_KEYS = ['ID', 'Description', 'Category', 'Amount', 'Account', 'Every', 'Unit', 'Days', 'Start', 'End', 'Handled', 'Edited'];
 const EVERY_PATTERN = /^[1-9]\d{0,2}$/;
 /** Days ascending, without repeats or spaces: "1,8,15,22" */
@@ -178,13 +178,16 @@ class Parser {
 		const edited = this.field(object, 'Edited', path, parseFileDateTime, TIMESTAMP_FORMAT);
 		// (empty: not linked)
 		const link = this.field(object, 'Link', path, (t) => (t === '' ? '' : parseId(t)), 'link id (or empty: none)');
+		// (empty: none; written with a dot, at most 4 decimal places)
+		const weight = this.field(object, 'Weight', path, (t) => (t === '' ? '' : /^\d+(\.\d+)?$/.test(t) ? parseWeight(t) : null), 'weight (e.g. 0.5, or empty: none)');
 		if (id !== null) {
 			if (this.transactionIds.has(id)) this.error(join(path, 'ID'), `Duplicate transaction id ${id}`);
 			this.transactionIds.add(id);
 		}
 		if (categoryId !== null && !this.categoryIds.has(categoryId)) this.error(join(path, 'Category'), `Unknown category id ${categoryId}`);
-		if (id === null || date === null || categoryId === null || amount === null || description === null || added === null || edited === null || link === null) return null;
-		return { id, date, categoryId, amount, description, added, edited, link: link === '' ? null : link };
+		if (id === null || date === null || categoryId === null || amount === null || description === null || added === null || edited === null || link === null || weight === null)
+			return null;
+		return { id, date, categoryId, amount, description, added, edited, link: link === '' ? null : link, weight: weight === '' ? null : weight };
 	}
 }
 
@@ -298,6 +301,7 @@ function transactionToJson(t: Transaction): JsonValue {
 		Added: formatFileDateTime(t.added),
 		Edited: formatFileDateTime(t.edited),
 		Link: t.link ?? '',
+		Weight: t.weight === null ? '' : formatWeight(t.weight),
 	};
 }
 

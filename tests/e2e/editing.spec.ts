@@ -213,6 +213,56 @@ test('a bank booking entered as two transactions in two categories: linked, they
 	await expect(dialog).toContainText('Together -80,00 €');
 	// the same sign: nothing changes
 	await expect(dialog.getByRole('listitem').filter({ hasText: 'counts' })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+
+	// the present goes back: the refund, linked from its own dialog, says it joins that link
+	await add(page, 'Refund present', '+50');
+	await page.keyboard.press('l');
+	const refund = page.getByRole('dialog', { name: 'Link “Refund present”' });
+	await page.keyboard.type('present for');
+	await expect(refund.getByRole('option')).toContainText('Linked with “Shirt”: adding joins them');
+	await page.keyboard.press('Enter');
+	const members = refund.getByRole('list', { name: 'Linked transactions' }).getByRole('listitem');
+	await expect(members).toHaveCount(3);
+	// by amount, the -30 net is spread over both purchases; weight 0 for the present puts it all on the shirt
+	await expect(members.filter({ hasText: 'Shirt' })).toContainText('counts -11,25 €');
+	await refund.getByLabel('Weight of “Present for Anna”').fill('0');
+	await page.keyboard.press('Enter');
+	await expect(members.filter({ hasText: 'Shirt' })).not.toContainText('counts');
+	await expect(members.filter({ hasText: 'Present for Anna' })).toContainText('counts 0,00 €');
+	await expect(refund).toContainText('Shared by weight');
+	// a weight that isn't one is refused, with the reason
+	await refund.getByLabel('Weight of “Shirt”').fill('-1');
+	await page.keyboard.press('Enter');
+	await expect(refund.getByRole('alert')).toContainText('Enter a weight like 0,5');
+	// fractions with a comma; one with a weight decides for the link
+	await refund.getByLabel('Weight of “Shirt”').fill('0,5');
+	await page.keyboard.press('Enter');
+	await expect(refund.getByRole('alert')).toHaveCount(0);
+	await expect(refund.getByLabel('Weight of “Shirt”')).toHaveValue('0,5');
+	await expect(members.filter({ hasText: 'Shirt' })).not.toContainText('counts');
+});
+
+test('a search result in another link says that adding moves it out of there', async ({ page }) => {
+	await add(page, 'A', '10');
+	await add(page, 'B', '20');
+	await add(page, 'C', '+5');
+	await add(page, 'D', '+5');
+	// D (selected: added last) with C
+	await page.keyboard.press('l');
+	const d = page.getByRole('dialog', { name: 'Link “D”' });
+	await page.keyboard.type('C');
+	await page.keyboard.press('Enter');
+	await expect(d.getByRole('list', { name: 'Linked transactions' }).getByRole('listitem')).toHaveCount(2);
+	await page.keyboard.press('Escape');
+	await row(page, 'A').click();
+	await page.keyboard.press('l');
+	const a = page.getByRole('dialog', { name: 'Link “A”' });
+	await page.keyboard.type('B');
+	await page.keyboard.press('Enter');
+	// A is linked now: adding C would take it out of its link with D
+	await page.keyboard.type('C');
+	await expect(a.getByRole('option').filter({ hasText: 'C' })).toContainText('Moves out of its link with “D”');
 });
 
 test('categories and accounts, and the shortcut help', async ({ page }) => {

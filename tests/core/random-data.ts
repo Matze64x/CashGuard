@@ -97,6 +97,7 @@ function generator(seed: number, usedIds = new Set<string>()) {
 			added: sameDateAs && rnd() < 0.3 ? sameDateAs.added : added,
 			edited: rnd() < 0.8 ? added : timestamp(),
 			link: null,
+			weight: null,
 		};
 	};
 
@@ -134,7 +135,7 @@ export function randomDocument(seed: number): CashGuardData {
 	const transactions: Transaction[] = [];
 	for (let i = 0, n = g.int(0, 40); i < n; i++) {
 		const t = g.transaction(categoryIds, transactions[transactions.length - 1]);
-		transactions.push(links.length > 0 && g.rnd() < 0.3 ? { ...t, link: g.pick(links) } : t);
+		transactions.push(links.length > 0 && g.rnd() < 0.3 ? { ...t, link: g.pick(links), weight: g.rnd() < 0.3 ? g.pick([0, 1, 5000, g.int(0, 10 ** 10)]) : null } : t);
 	}
 	const accounts = Array.from({ length: g.int(0, 5) }, g.account);
 	return {
@@ -191,22 +192,22 @@ export function randomEdit(data: CashGuardData, seed: number): CashGuardData {
 				if (t) transactions = replaceAt(transactions, ti, touch({ ...t, categoryId: g.pick(categoryIds()) }));
 				break;
 			case 4: // link with another transaction's link (also one of a single transaction)
-				if (t && other && other.link !== null) transactions = replaceAt(transactions, ti, touch({ ...t, link: other.link }));
+				if (t && other && other.link !== null) transactions = replaceAt(transactions, ti, touch({ ...t, link: other.link, weight: null }));
 				break;
 			case 5:
-				if (t && t.link !== null) transactions = replaceAt(transactions, ti, touch({ ...t, link: null }));
+				if (t && t.link !== null) transactions = replaceAt(transactions, ti, touch({ ...t, link: null, weight: null }));
 				break;
 			case 6: // a new link with another transaction
 				if (t && other && other !== t) {
 					const link = g.id();
-					transactions = transactions.map((x) => (x === t || x === other ? touch({ ...x, link }) : x));
+					transactions = transactions.map((x) => (x === t || x === other ? touch({ ...x, link, weight: null }) : x));
 				}
 				break;
 			case 7:
 				if (t) transactions = replaceAt(transactions, ti, touch({ ...t, date: g.date() }));
 				break;
-			case 8:
-				if (t) transactions = replaceAt(transactions, ti, touch({ ...t, amount: g.amount() }));
+			case 8: // a weight (only while linked)
+				if (t && t.link !== null) transactions = replaceAt(transactions, ti, touch({ ...t, weight: g.rnd() < 0.3 ? null : g.int(0, 10 ** 6) }));
 				break;
 			case 9:
 				categories = [...categories, g.category()];

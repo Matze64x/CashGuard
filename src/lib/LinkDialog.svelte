@@ -1,10 +1,11 @@
 <!--
-	A transaction's link: the transactions linked with it, what each counts as (see core/links.ts),
-	and a search to add more (nearest dates first). Each change is saved at once and can be undone
-	(Mod+Z). The search is a combobox: type to narrow it, ↓/↑ choose, Enter adds.
+	A transaction's link: the transactions linked with it, what each counts as (see core/links.ts)
+	and their weights, and a search to add more (nearest dates first). Each change is saved at once
+	and can be undone (Mod+Z). The search is a combobox: type to narrow it, ↓/↑ choose, Enter adds.
+	A result that's in another link says what adding it does (nothing happens unannounced).
 -->
 <script lang="ts">
-	import { counted, linkedWith, linkTransactions, sumCents, unlinkTransaction, daysBetween, type Category, type Id, type Transaction } from '../core';
+	import { counted, daysBetween, formatWeight, linkedWith, linkTransactions, parseWeight, setWeight, sumCents, unlinkTransaction, type Category, type Id, type Transaction } from '../core';
 	import { attempt, Modal } from 'keel/ui';
 	import { formatDate, formatEuro } from './display';
 	import type { Workspace } from './workspace.svelte';
@@ -39,8 +40,32 @@
 			.map((r) => r.t);
 	});
 
+	const name = (t: Transaction) => `“${t.description || formatDate(t.date)}”`;
+
 	/** What adding a transaction that's in another link does (see `linkTransactions`), or '' */
-	const note = (t: Transaction) => (t.link === null || linkedWith(data, t.id).length === 0 ? '' : members.length > 0 ? 'leaves its link' : 'joins with its link');
+	function note(t: Transaction): string {
+		const others = linkedWith(data, t.id).filter((x) => x.id !== t.id);
+		if (others.length === 0) return '';
+		const names = `${name(others[0]!)}${others.length > 1 ? ` and ${others.length - 1} more` : ''}`;
+		return members.length > 0 ? `Moves out of its link with ${names}` : `Linked with ${names}: adding joins them`;
+	}
+
+	/** Whether a member shares the link's net (has its sign): only for those a weight matters */
+	const net = $derived(sumCents(members.map((t) => t.amount)));
+	const sharing = (t: Transaction) => (net < 0 ? t.amount < 0 : net > 0 && t.amount > 0);
+
+	/** Whether the link shares by weight (see core/links.ts): then an empty weight means 1 */
+	const weighted = $derived(members.some((t) => t.weight !== null));
+
+	async function changeWeight(t: Transaction, input: HTMLInputElement) {
+		const text = input.value.trim();
+		const weight = text === '' ? null : parseWeight(text);
+		if (weight === null && text !== '') {
+			failure = 'Enter a weight like 0,5 (0 or more, up to 4 decimal places).';
+			return;
+		}
+		await change(`Weight of ${name(t)}`, (d, now) => setWeight(d, t.id, weight, now));
+	}
 
 	async function change(label: string, edit: Parameters<Workspace['edit']>[1]) {
 		if (busy) return;
@@ -77,8 +102,10 @@
 
 {#snippet line(t: Transaction)}
 	<span class="date">{formatDate(t.date)}</span>
-	<span class="description">{t.description || '—'}</span>
-	<span class="category">{categories.get(t.categoryId)?.name ?? ''}</span>
+	<span class="description">
+		{t.description || '—'}
+		{#if categories.get(t.categoryId)}<span class="category">{categories.get(t.categoryId)?.name}</span>{/if}
+	</span>
 	<span class="amount {amountClass(t.amount)}">{formatEuro(t.amount)}</span>
 {/snippet}
 
@@ -93,11 +120,26 @@
 					<li class="row" class:self={t.id === id}>
 						{@render line(t)}
 						<span class="counted">{share === t.amount ? '' : `counts ${formatEuro(share)}`}</span>
+						{#if sharing(t) || t.weight !== null}<input
+							class="weight"
+							type="text"
+							inputmode="decimal"
+							autocomplete="off"
+							aria-label={`Weight of ${name(t)}`}
+							placeholder={weighted ? '1' : 'Weight'}
+							value={t.weight === null ? '' : formatWeight(t.weight).replace('.', ',')}
+							onchange={(e) => void changeWeight(t, e.currentTarget)}
+						/>{/if}
 						<button type="button" class="unlink" aria-label={`Unlink “${t.description || formatDate(t.date)}”`} onclick={() => void remove(t)}>Unlink</button>
 					</li>
 				{/each}
 			</ul>
 			<p class="together">Together <strong class={amountClass(sumCents(members.map((t) => t.amount)))}>{formatEuro(sumCents(members.map((t) => t.amount)))}</strong></p>
+			<p class="hint">
+				{weighted
+					? 'Shared by weight (an empty one counts as 1).'
+					: 'Shared by amount. Give one a weight to share by weight instead, e.g. 0 for a returned item.'}
+			</p>
 		{:else}
 			<p class="hint">Linked transactions count together: what they add up to is shared among the ones on its side, the others count as 0. Same-sign ones simply show their total.</p>
 		{/if}
@@ -121,20 +163,22 @@
 		/>
 		<ul id="link-results" role="listbox" aria-label="Transactions to link">
 			{#each results as t, i (t.id)}
+				<!-- (the keys are the search field's: ↓/↑ choose, Enter adds) -->
+				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<li
 					id={`link-result-${i}`}
 					role="option"
 					aria-selected={i === active}
 					class="row result"
 					class:active={i === active}
-					onpointerdown={(e) => {
-						// keep the focus in the search
+					onmousedown={(e) => {
+						// keep the focus in the search (a click, not the press: a swipe that starts here scrolls)
 						e.preventDefault();
-						void add(t);
 					}}
+					onclick={() => void add(t)}
 				>
 					{@render line(t)}
-					<span class="counted">{note(t)}</span>
+					{#if note(t)}<span class="note">{note(t)}</span>{/if}
 				</li>
 			{:else}
 				<li class="none">Nothing matches.</li>
@@ -154,16 +198,17 @@
 	}
 	.row {
 		display: grid;
-		grid-template-columns: 6.5rem minmax(0, 1fr) minmax(0, 9rem) 7.5rem 7.5rem;
-		grid-template-areas: 'date description category amount counted';
-		gap: 0.25rem 0.75rem;
+		grid-template-columns: 6.5rem minmax(0, 1fr) 7.5rem;
+		grid-template-areas: 'date description amount' '. note note';
+		gap: 0.1rem 0.75rem;
 		align-items: baseline;
 		padding: 0.4rem 0.5rem;
 		border-radius: 0.4rem;
 	}
 	.members .row {
-		grid-template-columns: 6.5rem minmax(0, 1fr) minmax(0, 9rem) 7.5rem 7.5rem auto;
-		grid-template-areas: 'date description category amount counted unlink';
+		grid-template-columns: 6.5rem minmax(0, 1fr) 7.5rem 7.5rem 4.5rem auto;
+		grid-template-areas: 'date description amount counted weight unlink';
+		align-items: center;
 	}
 	.self .description {
 		font-weight: 600;
@@ -178,12 +223,10 @@
 		overflow-wrap: anywhere;
 	}
 	.category {
-		grid-area: category;
+		display: block;
 		color: var(--muted);
-		font-size: 0.9rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		font-size: 0.85rem;
+		font-weight: normal;
 	}
 	.amount,
 	.counted {
@@ -199,6 +242,17 @@
 		color: var(--muted);
 		font-size: 0.85rem;
 	}
+	.note {
+		grid-area: note;
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+	.weight {
+		grid-area: weight;
+		width: 100%;
+		min-width: 0;
+		text-align: right;
+	}
 	.unlink {
 		grid-area: unlink;
 	}
@@ -210,7 +264,7 @@
 	}
 	.together {
 		text-align: right;
-		margin: 0.5rem 0.5rem 1.25rem;
+		margin: 0.5rem 0.5rem 0.25rem;
 		font-variant-numeric: tabular-nums;
 	}
 	.hint {
@@ -255,14 +309,15 @@
 	@media (max-width: 40rem) {
 		.row {
 			grid-template-columns: minmax(0, 1fr) auto;
-			grid-template-areas: 'description amount' 'date counted' 'category category';
+			grid-template-areas: 'description amount' 'date date' 'note note';
 		}
 		.members .row {
-			grid-template-columns: minmax(0, 1fr) auto auto;
-			grid-template-areas: 'description amount unlink' 'date counted unlink' 'category category unlink';
+			grid-template-columns: minmax(0, 1fr) auto 5.5rem;
+			grid-template-areas: 'description amount weight' 'date counted unlink';
+			gap: 0.4rem 0.75rem;
 		}
 		.unlink {
-			align-self: center;
+			width: 100%;
 		}
 		.counted {
 			font-size: 0.8rem;
