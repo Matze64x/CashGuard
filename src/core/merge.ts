@@ -29,6 +29,9 @@
  * different links take the later version. A link left with a single transaction counts as none.
  *
  * Afterwards:
+ * - a transaction that is alone in its link only because of the merge (the side its link came from
+ *   had others in it; the other side unlinked or deleted them, e.g. while this side added it) is
+ *   reported: its link counts as none now
  * - a category that was deleted but is still used by a merged transaction or recurring transaction
  *   is restored, and reported
  *
@@ -40,7 +43,7 @@ import { canonicalString, deepEqual } from './equal';
 import { NO_CATEGORY, type Id } from './ids';
 import { sortNewestFirst, type Account, type CashGuardData, type Category, type Recurring, type Transaction } from './model';
 
-export type ConflictReason = 'changed-on-both-sides' | 'deleted-and-changed' | 'deleted-category-in-use';
+export type ConflictReason = 'changed-on-both-sides' | 'deleted-and-changed' | 'deleted-category-in-use' | 'left-alone-in-link';
 
 export interface Conflict<T> {
 	readonly reason: ConflictReason;
@@ -137,9 +140,12 @@ const TRANSACTIONS: RecordKind<Transaction> = {
 	keys: RECORD_KEYS.transactions,
 	compareEdited: (a, b) => a.edited - b.edited,
 	combine: combineTransactions,
+	// (a part only one side changed is kept, also when the other part conflicts)
 	settle: (kept, ours, theirs, base) => {
-		const link = base && pick(linkPart(base), linkPart(ours), linkPart(theirs));
-		return link ? { ...kept, ...link.value } : kept;
+		if (!base) return kept;
+		const link = pick(linkPart(base), linkPart(ours), linkPart(theirs));
+		const rest = pick(content(base), content(ours), content(theirs));
+		return { ...kept, ...(rest && rest.value), ...(link && link.value) };
 	},
 };
 const CATEGORIES: RecordKind<Category> = { keys: RECORD_KEYS.categories, compareEdited: () => 0 };
@@ -199,6 +205,27 @@ const RECURRING: RecordKind<Recurring> = {
 
 const ACCOUNTS: RecordKind<Account> = { keys: RECORD_KEYS.accounts, compareEdited: (a, b) => a.edited - b.edited, combine: combineAccounts };
 
+/** Reports transactions a side had in a link with others that are alone in their link now */
+function reportLoneLinks(merged: readonly Transaction[], conflicts: Conflict<Transaction>[], versions: { base: CashGuardData; ours: CashGuardData; theirs: CashGuardData }): void {
+	const count = (transactions: readonly Transaction[]) => {
+		const counts = new Map<Id, number>();
+		for (const t of transactions) if (t.link !== null) counts.set(t.link, (counts.get(t.link) ?? 0) + 1);
+		return counts;
+	};
+	const inMerged = count(merged);
+	const sides = [versions.ours, versions.theirs].map((d) => ({ byId: new Map(d.transactions.map((t) => [t.id, t])), counts: count(d.transactions) }));
+	const reported = new Set(conflicts.map((c) => c.key));
+	for (const t of merged) {
+		if (t.link === null || inMerged.get(t.link)! > 1 || reported.has(t.id)) continue;
+		// (only what the merge did: a side that already had it alone there did it by itself)
+		const origins = sides.map(({ byId, counts }) => ({ before: byId.get(t.id), counts })).filter(({ before }) => before?.link === t.link);
+		const wasLinked = origins.length > 0 && origins.every(({ counts }) => counts.get(t.link!)! > 1);
+		if (!wasLinked) continue;
+		const find = (d: CashGuardData) => d.transactions.find((x) => x.id === t.id);
+		conflicts.push({ reason: 'left-alone-in-link', key: t.id, base: find(versions.base), ours: find(versions.ours), theirs: find(versions.theirs), kept: t });
+	}
+}
+
 function usedCategoryIds(transactions: readonly Transaction[], recurring: readonly Recurring[]): Set<Id> {
 	return new Set([...transactions.map((t) => t.categoryId), ...recurring.map((r) => r.categoryId)]);
 }
@@ -214,6 +241,7 @@ export function merge(base: CashGuardData | null, ours: CashGuardData, theirs: C
 	const accounts = mergeRecords(ACCOUNTS, b.accounts, ours.accounts, theirs.accounts);
 	const recurring = mergeRecords(RECURRING, b.recurring, ours.recurring, theirs.recurring);
 	const mergedTransactions = transactions.merged;
+	reportLoneLinks(mergedTransactions, transactions.conflicts, { base: b, ours, theirs });
 
 	// restore deleted categories that merged transactions or recurring transactions still use
 	const present = new Set<Id>([NO_CATEGORY, ...categories.merged.map((c) => c.id)]);

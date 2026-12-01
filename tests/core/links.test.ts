@@ -75,7 +75,12 @@ describe('weights', () => {
 
 	it('share by weight once one has a weight (none = 1); fractions are exact', () => {
 		expect(weighted([-1000, -1000, -1000, 2000], [5000, null, null, null])).toEqual([-200, -400, -400, 0]);
-		expect(weighted([-6000, -1000], [20000, 10000])).toEqual([-4667, -2333]);
+		expect(weighted([-6000, -1000, 3500], [20000, 10000, null])).toEqual([-2333, -1167, 0]);
+	});
+
+	it('weights change nothing in a link whose transactions all have the same sign', () => {
+		expect(weighted([-100, -50], [10000, 0])).toEqual([-100, -50]);
+		expect(weighted([-100, 0, -50], [0, null, 10000])).toEqual([-100, 0, -50]);
 	});
 
 	it('weights on the side that counts 0 change nothing; all 0 on the sharing side: by amount', () => {

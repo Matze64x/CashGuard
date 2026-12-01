@@ -10,6 +10,7 @@
 		'changed-on-both-sides': 'changed on both sides; the later change is kept',
 		'deleted-and-changed': 'deleted on one side, changed on the other; it is kept',
 		'deleted-category-in-use': 'deleted but still used; it is kept',
+		'left-alone-in-link': 'is no longer linked with anything: the other side changed its link',
 	};
 
 	const WARNINGS: Record<ImportWarning, string> = {

@@ -211,8 +211,10 @@ test('a bank booking entered as two transactions in two categories: linked, they
 	await page.keyboard.press('Enter');
 	const dialog = page.getByRole('dialog', { name: 'Link “Shirt”' });
 	await expect(dialog).toContainText('Together -80,00 €');
-	// the same sign: nothing changes
+	// the same sign: nothing changes, and weights wouldn't either
 	await expect(dialog.getByRole('listitem').filter({ hasText: 'counts' })).toHaveCount(0);
+	await expect(dialog.getByRole('textbox', { name: /^Weight of/ })).toHaveCount(0);
+	await expect(dialog).toContainText('All the same sign: nothing is netted');
 	await page.keyboard.press('Escape');
 
 	// the present goes back: the refund, linked from its own dialog, says it joins that link
@@ -241,6 +243,14 @@ test('a bank booking entered as two transactions in two categories: linked, they
 	await expect(refund.getByRole('alert')).toHaveCount(0);
 	await expect(refund.getByLabel('Weight of “Shirt”')).toHaveValue('0,5');
 	await expect(members.filter({ hasText: 'Shirt' })).not.toContainText('counts');
+
+	// a weight typed, then right away a click on Unlink: both happen
+	await refund.getByLabel('Weight of “Present for Anna”').fill('2');
+	await refund.getByRole('button', { name: 'Unlink “Shirt”' }).click();
+	await expect(members).toHaveCount(2);
+	await expect(refund.getByLabel('Weight of “Present for Anna”')).toHaveValue('2');
+	// the focus went on to the search, not lost with the button
+	await expect(refund.getByRole('combobox')).toBeFocused();
 });
 
 test('a search result in another link says that adding moves it out of there', async ({ page }) => {

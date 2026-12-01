@@ -23,7 +23,9 @@
 	let query = $state('');
 	let active = $state(0);
 	let failure = $state<string | null>(null);
-	let busy = false;
+	/** The changes still being saved: each waits for the one before (none is dropped) */
+	let pending: Promise<unknown> = Promise.resolve();
+	let search = $state<HTMLInputElement>();
 
 	/** Searchable text of a transaction: what the list shows of it */
 	const text = (t: Transaction) => `${t.description}\n${categories.get(t.categoryId)?.name ?? ''}\n${formatDate(t.date)}\n${formatEuro(t.amount)}`.toLocaleLowerCase();
@@ -55,7 +57,9 @@
 	const sharing = (t: Transaction) => (net < 0 ? t.amount < 0 : net > 0 && t.amount > 0);
 
 	/** Whether the link shares by weight (see core/links.ts): then an empty weight means 1 */
-	const weighted = $derived(members.some((t) => t.weight !== null));
+	const weighted = $derived(members.some((t) => sharing(t) && t.weight !== null));
+	/** Whether anything is netted: only then do weights matter */
+	const mixed = $derived(members.some((t) => t.amount !== 0 && !sharing(t)));
 
 	async function changeWeight(t: Transaction, input: HTMLInputElement) {
 		const text = input.value.trim();
@@ -67,12 +71,16 @@
 		await change(`Weight of ${name(t)}`, (d, now) => setWeight(d, t.id, weight, now));
 	}
 
-	async function change(label: string, edit: Parameters<Workspace['edit']>[1]) {
-		if (busy) return;
-		busy = true;
-		failure = null;
-		await attempt((message) => void (failure = message), () => workspace.edit(label, edit));
-		busy = false;
+	/**
+	 * Saves a change after the ones before it (e.g. a weight saved as its field loses the focus to a
+	 * click on Unlink: both happen). A repeated one (a second Enter) changes nothing the second time.
+	 */
+	function change(label: string, edit: Parameters<Workspace['edit']>[1]): Promise<unknown> {
+		pending = pending.then(() => {
+			failure = null;
+			return attempt((message) => void (failure = message), () => workspace.edit(label, edit));
+		});
+		return pending;
 	}
 
 	async function add(t: Transaction | undefined) {
@@ -82,7 +90,11 @@
 		active = 0;
 	}
 
-	const remove = (t: Transaction) => change(`Unlink “${t.description || 'transaction'}”`, (d, now) => unlinkTransaction(d, t.id, now));
+	async function remove(t: Transaction) {
+		// (its button goes away with the row: the focus goes on to the search)
+		search?.focus();
+		await change(`Unlink “${t.description || 'transaction'}”`, (d, now) => unlinkTransaction(d, t.id, now));
+	}
 
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === 'ArrowDown' && results.length > 0) {
@@ -120,7 +132,7 @@
 					<li class="row" class:self={t.id === id}>
 						{@render line(t)}
 						<span class="counted">{share === t.amount ? '' : `counts ${formatEuro(share)}`}</span>
-						{#if sharing(t) || t.weight !== null}<input
+						{#if (mixed && sharing(t)) || t.weight !== null}<input
 							class="weight"
 							type="text"
 							inputmode="decimal"
@@ -136,9 +148,11 @@
 			</ul>
 			<p class="together">Together <strong class={amountClass(sumCents(members.map((t) => t.amount)))}>{formatEuro(sumCents(members.map((t) => t.amount)))}</strong></p>
 			<p class="hint">
-				{weighted
-					? 'Shared by weight (an empty one counts as 1).'
-					: 'Shared by amount. Give one a weight to share by weight instead, e.g. 0 for a returned item.'}
+				{!mixed
+					? 'All the same sign: nothing is netted, the link shows their total.'
+					: weighted
+						? 'Shared by weight (an empty one counts as 1).'
+						: 'Shared by amount. Give one a weight to share by weight instead, e.g. 0 for a returned item.'}
 			</p>
 		{:else}
 			<p class="hint">Linked transactions count together: what they add up to is shared among the ones on its side, the others count as 0. Same-sign ones simply show their total.</p>
@@ -148,6 +162,7 @@
 		<!-- svelte-ignore a11y_autofocus -->
 		<input
 			id="link-search"
+			bind:this={search}
 			type="search"
 			autocomplete="off"
 			placeholder="Search description, category, date, amount"

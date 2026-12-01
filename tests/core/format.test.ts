@@ -136,6 +136,11 @@ describe('validation', () => {
 		for (const weight of ['-1', '0,5', '0.12345', '1000000.0001', '.5', 'x'])
 			expect(errorsOf(parseCashGuard(doc({ Link: '7', Weight: weight })))).toEqual([`Transactions[0].Weight: Invalid weight (e.g. 0.5, or empty: none): "${weight}"`]);
 		expect(parsed(doc({ Link: '7', Weight: '0.5' })).transactions[0]!.weight).toBe(5000);
+		// only as written: no extra zeros (so files round-trip byte for byte), no weight without a link, no link 0
+		for (const weight of ['00.5', '0.50', '1.0', '01'])
+			expect(errorsOf(parseCashGuard(doc({ Link: '7', Weight: weight })))).toEqual([`Transactions[0].Weight: Invalid weight (e.g. 0.5, or empty: none): "${weight}"`]);
+		expect(errorsOf(parseCashGuard(doc({ Weight: '0.5' })))).toEqual(['Transactions[0].Weight: Must be empty for a transaction without a link']);
+		expect(errorsOf(parseCashGuard(doc({ Link: '0' })))).toEqual(['Transactions[0].Link: Invalid link id (or empty: none): "0"']);
 		expect(errorsOf(parseCashGuard(doc({ Description: 'a\u0000b' })))).toEqual(['Transactions[0].Description: Must not contain a NUL character']);
 		expect(errorsOf(parseCashGuard(' '))[0]).toMatch(/^: Not valid JSON/);
 	});

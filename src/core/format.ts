@@ -26,6 +26,8 @@ export type ParseResult =
 const TRANSACTION_KEYS = ['ID', 'Date', 'Category', 'Amount', 'Description', 'Added', 'Edited', 'Link', 'Weight'];
 const RECURRING_KEYS = ['ID', 'Description', 'Category', 'Amount', 'Account', 'Every', 'Unit', 'Days', 'Start', 'End', 'Handled', 'Edited'];
 const EVERY_PATTERN = /^[1-9]\d{0,2}$/;
+/** A weight as written: "0.5", "2" (no leading or trailing zeros) */
+const WEIGHT_PATTERN = /^(0|[1-9]\d*)(\.\d*[1-9])?$/;
 /** Days ascending, without repeats or spaces: "1,8,15,22" */
 const DAYS_PATTERN = /^[1-9]\d?(,[1-9]\d?)*$/;
 const COLOR_PATTERN = /^#[0-9A-Fa-f]{8}$/;
@@ -177,9 +179,10 @@ class Parser {
 		const added = this.field(object, 'Added', path, parseFileDateTime, TIMESTAMP_FORMAT);
 		const edited = this.field(object, 'Edited', path, parseFileDateTime, TIMESTAMP_FORMAT);
 		// (empty: not linked)
-		const link = this.field(object, 'Link', path, (t) => (t === '' ? '' : parseId(t)), 'link id (or empty: none)');
-		// (empty: none; written with a dot, at most 4 decimal places)
-		const weight = this.field(object, 'Weight', path, (t) => (t === '' ? '' : /^\d+(\.\d+)?$/.test(t) ? parseWeight(t) : null), 'weight (e.g. 0.5, or empty: none)');
+		const link = this.field(object, 'Link', path, (t) => (t === '' ? '' : t === '0' ? null : parseId(t)), 'link id (or empty: none)');
+		// (empty: none; as written: a dot, at most 4 decimal places, no extra zeros)
+		const weight = this.field(object, 'Weight', path, (t) => (t === '' ? '' : WEIGHT_PATTERN.test(t) ? parseWeight(t) : null), 'weight (e.g. 0.5, or empty: none)');
+		if (link === '' && weight !== null && weight !== '') this.error(join(path, 'Weight'), 'Must be empty for a transaction without a link');
 		if (id !== null) {
 			if (this.transactionIds.has(id)) this.error(join(path, 'ID'), `Duplicate transaction id ${id}`);
 			this.transactionIds.add(id);

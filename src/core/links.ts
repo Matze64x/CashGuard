@@ -8,7 +8,8 @@
  * up to the net exactly. Weights change the proportions: as soon as one transaction on the sharing
  * side has a weight, that side shares by weight (one without counts as 1), e.g. a returned present
  * with weight 0 next to a shirt from the same order: the shirt takes the whole net. If all weights
- * there are 0, it shares by amount again (the net must go somewhere). So +150 linked with −120, −80 and −50 (net −100) count as 0, −48, −32 and
+ * there are 0, it shares by amount again (the net must go somewhere). Weights only matter where
+ * something is netted: in a link whose transactions all have the same sign they change nothing. So +150 linked with −120, −80 and −50 (net −100) count as 0, −48, −32 and
  * −20; with +300 instead (net +50), the bills count as 0 and the per diem as +50. A link whose
  * transactions all have the same sign changes nothing (e.g. one bank booking entered as two
  * transactions in two categories: the link shows the booking's total).
@@ -49,6 +50,8 @@ export function countedShares(amounts: readonly Cents[], weights: readonly (numb
 	if (netBig > BigInt(Number.MAX_SAFE_INTEGER) || netBig < -BigInt(Number.MAX_SAFE_INTEGER)) return [...amounts];
 	const negative = netBig < 0n;
 	const side = big.map((a) => (negative ? a < 0n : a > 0n));
+	// (nothing on the other side: all the same sign, so nothing to net, also with weights)
+	if (big.every((a, i) => side[i] || a === 0n)) return [...amounts];
 	const magnitude = (a: bigint) => (a < 0n ? -a : a);
 	// the proportions: weights if the side has any (none = 1), else the amounts
 	const weighted = side.some((s, i) => s && (weights[i] ?? null) !== null);
