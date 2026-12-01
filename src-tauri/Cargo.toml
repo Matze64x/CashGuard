@@ -16,7 +16,7 @@ tauri-build = { version = "2.7.6", features = [] }
 tauri = { version = "2.12.7", features = [] }
 # (Tauri resolves capability permissions only from direct dependencies: the dialog plugin stays here)
 tauri-plugin-dialog = "2"
-keel = { git = "https://github.com/Matze64x/Keel", rev = "17d56cb7f448157819449acc9ffbb04d35934430", features = ["sync"] }
+keel = { git = "https://github.com/Matze64x/Keel", rev = "498f9343e23c9d858a75029aca4d8e4d6af1e79a", features = ["sync"] }
 
 # small downloads: the Linux version doesn't bundle its browser engine, so the program is most of it
 [profile.release]
