@@ -39,5 +39,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVFODQyOUU3MUE4QTQ5RUEKUldUcVNZb2E1eW1FWGp0QytScEFFTE55SDlwWkhhRzQyV3F0REFSdHlucmk2THN4QjBrdFI5cVYK",
+      "endpoints": ["https://github.com/Matze64x/CashGuard/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
+    }
   }
 }

@@ -4,7 +4,8 @@
  * real disk), file dialogs that return a configured path, and a window whose closing the test
  * requests like the user would. Matches @tauri-apps/api 2.x's IPC (invoke, transformCallback,
  * plugin:event|listen, plugin:dialog|open/save/message, plugin:path|resolve_directory/join,
- * plugin:window|destroy).
+ * plugin:window|destroy) and Keel's updater commands (updater_status, _check, _download,
+ * _install_on_exit, _install, _open_page).
  */
 import { expect, test, type Page } from '@playwright/test';
 import { fileAction, openSettings } from './app';
@@ -26,6 +27,12 @@ interface Fake {
 	asked: string[];
 	/** The paths the save dialogs suggested */
 	suggested: string[];
+	/** The copy's kind for the updater ("installed", "portable", …); null: built without it */
+	updateMode: string | null;
+	/** What the release's latest.json announces */
+	update: { version: string; display: string | null; notes: null; date: null; page: null } | null;
+	/** Updater commands and file writes, in order */
+	log: string[];
 	fire(event: string): void;
 	save(): void;
 }
@@ -46,6 +53,9 @@ async function installFakeTauri(page: Page) {
 				replace: true,
 				asked: [] as string[],
 				suggested: [] as string[],
+				updateMode: null as string | null,
+				update: null as unknown,
+				log: [] as string[],
 				...(stored ? JSON.parse(stored) : {}),
 				fire: (event: string) => listeners.forEach((name, id) => name === event && callbacks[id]?.({ event, id, payload: null })),
 				save: () => sessionStorage.setItem('fake', JSON.stringify(fake)),
@@ -76,9 +86,24 @@ async function installFakeTauri(page: Page) {
 					if (fake.failWrites) throw `Can't write ${path}: No space left on device`;
 					fake.disk[path as string] = contents as string;
 					fake.writes.push(path as string);
+					fake.log.push(`write ${path}`);
 					fake.save();
 				},
 				data_location: () => ['/home/me/CashGuard-data', true],
+				updater_status: () => {
+					if (!fake.updateMode) throw 'unknown command updater_status';
+					return { mode: fake.updateMode, version: '2026.1130.7', problem: null };
+				},
+				...Object.fromEntries(
+					['updater_check', 'updater_download', 'updater_install_on_exit', 'updater_install', 'updater_open_page'].map((name) => [
+						name,
+						() => {
+							fake.log.push(name);
+							fake.save();
+							return name === 'updater_check' ? fake.update : null;
+						},
+					]),
+				),
 				'plugin:event|listen': ({ event, handler }) => (listeners.set(handler as number, event as string), handler),
 				'plugin:event|unlisten': ({ eventId }) => void listeners.delete(eventId as number),
 				'plugin:window|destroy': () => {
@@ -321,4 +346,40 @@ test('a name typed without .json still asks before replacing that file', async (
 	await onFake(page, 'fake.replace = true');
 	await fileAction(page, 'Export');
 	await expect.poll(() => transactionsIn(page, '/home/user/Sync/phone.json')).toBe(46);
+});
+
+const UPDATE = { version: '2026.1201.8', display: '2026-12-01 abc1234', notes: null, date: null, page: null };
+
+/** Restarts the app as a release copy of this kind, with UPDATE out */
+async function asRelease(page: Page, mode: string) {
+	await onFake(page, 'fake.updateMode = arg.mode; fake.update = arg.update', { mode, update: UPDATE });
+	await page.reload();
+}
+
+test('a portable copy checks only when asked, and Download opens the release page', async ({ page }) => {
+	await asRelease(page, 'portable');
+	const settings = await openSettings(page);
+	// no update setting: it never updates itself
+	await expect(settings.getByRole('radio', { name: 'Automatic' })).toHaveCount(0);
+	expect((await fakeState(page)).log).toEqual([]);
+	await settings.getByRole('button', { name: 'Check for updates' }).click();
+	await expect(settings).toContainText('Version 2026-12-01 abc1234 available.');
+	await settings.getByRole('button', { name: 'Download' }).click();
+	await expect.poll(async () => (await fakeState(page)).log).toEqual(['updater_check', 'updater_open_page']);
+});
+
+test('an installed copy: Update writes the backup first, then installs', async ({ page }) => {
+	await asRelease(page, 'installed');
+	await importFile(page);
+	await chooseBackup(page);
+	const settings = await openSettings(page);
+	await settings.getByRole('radio', { name: 'Manual' }).check();
+	await settings.getByRole('button', { name: 'Done' }).click();
+	// (within the backup's 3 seconds)
+	await addTransaction(page, 'Just before the update');
+	await page.getByRole('button', { name: 'Update', exact: true }).click();
+	await expect.poll(async () => (await fakeState(page)).log.at(-1)).toBe('updater_install');
+	const log = (await fakeState(page)).log;
+	expect(log.lastIndexOf(`write ${BACKUP}`)).toBeLessThan(log.indexOf('updater_install'));
+	expect(await transactionsIn(page, BACKUP)).toBe(47);
 });

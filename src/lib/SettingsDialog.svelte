@@ -114,7 +114,10 @@
 		<p class="muted version">Version {APP_VERSION}</p>
 		{#if updates.supported}
 			<div class="row">
-				{#if updates.available}
+				{#if updates.available && updates.manual}
+					<button type="button" class="primary" disabled={updates.busy} onclick={() => void updates.apply()}>Download</button>
+					<span class="muted status">Version {updates.newVersion} available.</span>
+				{:else if updates.available}
 					<button type="button" class="primary" disabled={updates.busy} onclick={() => void updates.apply()}>{updates.updating ? 'Updating…' : 'Update'}</button>
 					<span class="muted status">New version available.</span>
 				{:else}
@@ -123,17 +126,19 @@
 				{/if}
 			</div>
 			{#if updates.failure}<p class="error" role="alert">{updates.failure}</p>{/if}
-			<span class="label-text">Updates</span>
-			<div class="choice">
-				<Segmented
-					label="Updates"
-					options={[
-						{ value: 'auto', label: 'Automatic' },
-						{ value: 'ask', label: 'Manual' },
-					]}
-					bind:value={() => settings.updates, (v) => void updates.setAutomatic(v === 'auto')}
-				/>
-			</div>
+			{#if !updates.manual}
+				<span class="label-text">Updates</span>
+				<div class="choice">
+					<Segmented
+						label="Updates"
+						options={[
+							{ value: 'auto', label: 'Automatic' },
+							{ value: 'ask', label: 'Manual' },
+						]}
+						bind:value={() => settings.updates, (v) => void updates.setAutomatic(v === 'auto')}
+					/>
+				</div>
+			{/if}
 		{/if}
 		<div class="buttons"><button type="button" class="primary" onclick={onclose}>Done</button></div>
 	</div>

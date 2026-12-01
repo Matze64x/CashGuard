@@ -68,7 +68,8 @@
 
 	// the installed web app: its service worker, and new versions (see updates.svelte.ts)
 	$effect(() => {
-		const stop = updates.start(() => workspace.settled());
+		// ("Update" restarts the desktop app without its close handler: the backup is written first)
+		const stop = updates.start(() => workspace.settled().then(() => workspace.flushBackup()));
 		return () => void stop.then((f) => f());
 	});
 	/** "New version available" was closed (until the next start) */
@@ -275,7 +276,7 @@
 	{#if workspace.backupError}
 		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
 	{/if}
-	{#if updates.available && settings.updates === 'ask' && !updateDismissed}
+	{#if updates.available && !updates.manual && settings.updates === 'ask' && !updateDismissed}
 		<NoticeMessage ondismiss={() => (updateDismissed = true)}>
 			New version available.
 			{#snippet actions()}

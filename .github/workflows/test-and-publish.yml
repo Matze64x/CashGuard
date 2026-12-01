@@ -1,7 +1,7 @@
 # Tests the app on pushes to master and publishes it to GitHub Pages if the tests pass
 # (Keel's app-test-and-publish.yml: web app checks and tests, desktop app Rust tests and clippy,
-# which don't gate publishing). Free for public repositories. Can also be started by hand in the
-# Actions tab. One-time setup: repository Settings -> Pages -> Source: "GitHub Actions".
+# which don't gate publishing), then releases the desktop app (job `release`). Free for public
+# repositories. Can also be started by hand in the Actions tab (which releases again). One-time setup: repository Settings -> Pages -> Source: "GitHub Actions".
 name: Test and publish
 on:
   push:
@@ -21,3 +21,15 @@ jobs:
       contents: read
       pages: write
       id-token: write
+  # the desktop app's release (Keel's app-release.yml; README "Desktop updates"): builds and signs the
+  # packages and publishes a GitHub Release with latest.json, which installed copies update from
+  release:
+    needs: app
+    uses: Matze64x/Keel/.github/workflows/app-release.yml@498f9343e23c9d858a75029aca4d8e4d6af1e79a
+    with:
+      name: CashGuard
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    permissions:
+      contents: write
