@@ -353,8 +353,11 @@ test('canceling keeps the scroll position, and switching sections moves the focu
 	await expect(page.getByRole('listbox', { name: 'Transactions' })).toBeFocused();
 	// (a row partly under the sticky header is revealed, which may move the page a few pixels)
 	expect(Math.abs((await page.evaluate(() => scrollY)) - 300)).toBeLessThan(40);
-	// the selection starts on screen, not at the (scrolled away) top
+	// focusing selects nothing; the first key selects a row on screen, not at the (scrolled away) top
+	await expect(page.getByRole('option', { selected: true })).toHaveCount(0);
+	await page.keyboard.press('j');
 	await expect(page.getByRole('option', { selected: true })).toBeInViewport();
+	expect(Math.abs((await page.evaluate(() => scrollY)) - 300)).toBeLessThan(40);
 
 	// a clicked tab doesn't keep the focus (it would show a focus ring on the next key)
 	await page.getByRole('button', { name: 'Manage' }).click();
