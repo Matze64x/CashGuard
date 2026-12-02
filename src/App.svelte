@@ -276,7 +276,8 @@
 	{#if workspace.backupError}
 		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
 	{/if}
-	{#if updates.available && !updates.manual && settings.updates === 'ask' && !updateDismissed}
+	<!-- (not while Settings is open: it has its own Update button, and the notice would show in it) -->
+	{#if updates.available && !updates.manual && settings.updates === 'ask' && !updateDismissed && !settingsOpen}
 		<NoticeMessage ondismiss={() => (updateDismissed = true)}>
 			New version available.
 			{#snippet actions()}
