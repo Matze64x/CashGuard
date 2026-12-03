@@ -99,7 +99,7 @@
 		dates.length > 1 ? ` · then ${dates.slice(1, 4).map(formatDate).join(', ')}${dates.length > 4 || more ? ', …' : ''}` : '';
 </script>
 
-<Modal title="Due recurring transactions" {onclose} wide>
+<Modal closeButton title="Due recurring transactions" {onclose} wide>
 	<div class="inbox">
 		<div class="entry">
 			{#if current && occurrence}

@@ -121,7 +121,7 @@
 	<span class="amount {amountClass(t.amount)}">{formatEuro(t.amount)}</span>
 {/snippet}
 
-<Modal title={`Link “${self?.description || 'transaction'}”`} {onclose} wide>
+<Modal closeButton title={`Link “${self?.description || 'transaction'}”`} {onclose} wide>
 	{#if !self}
 		<p>This transaction no longer exists.</p>
 	{:else}

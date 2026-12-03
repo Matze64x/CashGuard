@@ -143,7 +143,7 @@
 </SelectableList>
 
 {#if editing}
-	<Modal title={editing.id === null ? 'New category' : 'Edit category'} onclose={close}>
+	<Modal closeButton title={editing.id === null ? 'New category' : 'Edit category'} onclose={close}>
 		<form
 			onsubmit={(e) => {
 				e.preventDefault();

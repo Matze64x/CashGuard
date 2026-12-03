@@ -73,7 +73,7 @@
 	}
 </script>
 
-<Modal title="Filter" {onclose}>
+<Modal closeButton title="Filter" {onclose}>
 	<form
 		novalidate
 		oninput={() => (error = null)}

@@ -125,7 +125,7 @@ test('a broken file is reported with the location of the problem', async ({ page
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText("can't be imported");
 	await expect(dialog).toContainText('Invalid amount: "lots"');
-	await dialog.getByRole('button', { name: 'Close' }).click();
+	await dialog.getByText('Close', { exact: true }).click();
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 });
 
