@@ -35,6 +35,6 @@
     "@tauri-apps/plugin-dialog": "^2.8.4",
     "echarts": "^6.1.0",
     "idb-keyval": "^6.3.0",
-    "keel": "github:Matze64x/Keel#5cc0f99ba301c44d2f3f9415b500ad25ca0091c0"
+    "keel": "github:Matze64x/Keel#a0e3dfe33d6a77b0e16ac871ee1dd95ceaea6037"
   }
 }

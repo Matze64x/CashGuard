@@ -50,10 +50,7 @@ test('add a transaction with the keyboard only', async ({ page }) => {
 	await expect(editor).toBeHidden();
 	await expect(row(page, 'Coffee')).toContainText('-3,50 €');
 	await expect(row(page, 'Coffee')).toHaveAttribute('aria-selected', 'true');
-	// (back on the list with a keyboard; on a touch screen the focus is dropped: Keel's Modal)
-	const list = page.getByRole('listbox', { name: 'Transactions' });
-	if (test.info().project.use.hasTouch) await expect(list).not.toBeFocused();
-	else await expect(list).toBeFocused();
+	await expect(page.getByRole('listbox', { name: 'Transactions' })).toBeFocused();
 });
 
 test('amounts hide (at every start) and show with the eye button or h', async ({ page }) => {
