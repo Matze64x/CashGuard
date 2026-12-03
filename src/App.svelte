@@ -221,7 +221,7 @@
 
 <AppHeader
 	title="CashGuard"
-	tabs={SECTIONS.map((s) => ({ id: s.id, label: s.label, keys: s.keys, badge: s.id === 'manage' ? dueCount : undefined, badgeLabel: 'due' }))}
+	tabs={SECTIONS.map((s) => ({ id: s.id, label: s.label, keys: s.keys, badge: s.id === 'manage' && dueCount > 0 ? dueLabel : undefined, badgeLabel: 'due' }))}
 	current={section}
 	ontab={(id) => (section = id as typeof section)}
 	onhelp={() => (shortcuts.helpOpen = true)}

@@ -25,6 +25,7 @@ const inbox = (page: Page) => page.getByRole('dialog', { name: 'Due recurring tr
 
 test('the due ones are entered one after the other, in order, with the keyboard', async ({ page }) => {
 	await expect(page.getByText('36 recurring transactions are due.')).toBeVisible();
+	await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: /^Manage/ })).toHaveAccessibleName(/^Manage ?, 36 due$/);
 	await page.keyboard.press('d');
 	const dialog = inbox(page);
 	// the oldest first: a fixed amount comes prefilled, Enter enters it and brings the next
