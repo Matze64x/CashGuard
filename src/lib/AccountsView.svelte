@@ -149,7 +149,8 @@
 </dl>
 
 {#if editing}
-	<Modal compact title={editing.original === null ? 'New account' : 'Edit account'} onclose={close}>
+	<!-- not compact: in a centered card on a phone, the decimal pad (no Return key) could cover Save -->
+	<Modal title={editing.original === null ? 'New account' : 'Edit account'} onclose={close}>
 		<form
 			onsubmit={(e) => {
 				e.preventDefault();
