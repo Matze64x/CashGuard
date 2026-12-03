@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import { addAccount, deleteAccount, sumCents, totalAmount, updateAccount, type Account, type Cents, type Id } from '../core';
-	import { attempt, displayKeys, Modal, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
+	import { attempt, displayKeys, EmptyState, Modal, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
 	import { formatDay, formatEuro } from './display';
 	import AmountInput from './ui/AmountInput.svelte';
 	import type { Workspace } from './workspace.svelte';
@@ -36,6 +36,10 @@
 	let saving = false;
 	let list: SelectableList<Row, Id>;
 	let listElement = $state<HTMLElement>();
+
+	function openNew() {
+		editing = { original: null, name: '', amount: null };
+	}
 
 	function openEdit(row: Row | undefined) {
 		if (row) editing = { original: row.account, name: row.account.name, amount: row.account.amount };
@@ -106,7 +110,7 @@
 
 <div class="toolbar">
 	<h2>Accounts</h2>
-	<button class="primary" onclick={() => (editing = { original: null, name: '', amount: null })}>New</button>
+	<button class="primary" onclick={openNew}>New</button>
 </div>
 
 <SelectableList
@@ -133,7 +137,7 @@
 		</div>
 	{/snippet}
 	{#snippet empty()}
-		<p class="empty">No accounts yet. Add one with “New”.</p>
+		<EmptyState text="No accounts yet." action="New account" onaction={openNew} />
 	{/snippet}
 </SelectableList>
 
@@ -237,11 +241,6 @@
 	.off {
 		color: var(--negative);
 		font-weight: 600;
-	}
-	.empty {
-		color: var(--muted);
-		text-align: center;
-		padding: 3rem 1rem;
 	}
 	form {
 		display: grid;

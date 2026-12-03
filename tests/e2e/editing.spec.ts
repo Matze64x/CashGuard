@@ -281,13 +281,13 @@ test('categories and accounts, and the shortcut help', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
 	// the Manage tab: accounts first, they get the focus
 	await expect(page.getByRole('listbox', { name: 'Accounts' })).toBeFocused();
-	await page.getByRole('region', { name: 'Categories' }).getByRole('button', { name: 'New' }).focus();
+	await page.getByRole('region', { name: 'Categories' }).getByRole('button', { name: 'New', exact: true }).focus();
 	await page.keyboard.press('Enter');
 	await page.keyboard.type('Coffee shops'); // gets an unused default color
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('option', { name: /Coffee shops/ })).toContainText('unused');
 
-	await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'New' }).focus();
+	await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'New', exact: true }).focus();
 	await page.keyboard.press('Enter');
 	// a problem shows in the dialog, not behind it
 	await page.keyboard.type('   ');

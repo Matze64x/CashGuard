@@ -54,7 +54,7 @@ test('a custom category color as hex', async ({ page }) => {
 	await page.keyboard.press('g');
 	await page.keyboard.press('m');
 	// (the Manage tab's lists have no shortcut for new ones: the button, by keyboard)
-	await page.getByRole('region', { name: 'Categories' }).getByRole('button', { name: 'New' }).focus();
+	await page.getByRole('region', { name: 'Categories' }).getByRole('button', { name: 'New', exact: true }).focus();
 	await page.keyboard.press('Enter');
 	await page.keyboard.type('Custom');
 	const hex = page.getByLabel('Color', { exact: true });

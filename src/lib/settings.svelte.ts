@@ -3,11 +3,14 @@
  * unavailable (private windows, blocked storage): then the defaults apply and changes last until
  * the page is closed. Other tabs pick up changes through the `storage` event.
  */
+import { isThemeChoice, type ThemeChoice } from 'keel/ui';
 import { DATE_STYLES, type DateStyle } from '../core';
 
 const KEY = 'cashguard-settings-v1';
 
 interface Values {
+	/** Light or dark: Automatic (the system's), Light or Dark */
+	theme: ThemeChoice;
 	dateStyle: DateStyle;
 	/**
 	 * The account whose balance a new transaction updates, by id (or by name, as stored before
@@ -21,12 +24,13 @@ interface Values {
 	backupPath: string | null;
 }
 
-const DEFAULTS: Values = { dateStyle: 'DD.MM.YYYY', balanceAccount: null, updates: 'auto', backupPath: null };
+const DEFAULTS: Values = { theme: 'auto', dateStyle: 'DD.MM.YYYY', balanceAccount: null, updates: 'auto', backupPath: null };
 
 function load(): Values {
 	try {
 		const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Values>;
 		return {
+			theme: isThemeChoice(raw.theme) ? raw.theme : DEFAULTS.theme,
 			dateStyle: DATE_STYLES.includes(raw.dateStyle as DateStyle) ? raw.dateStyle! : DEFAULTS.dateStyle,
 			balanceAccount: typeof raw.balanceAccount === 'string' ? raw.balanceAccount : null,
 			updates: raw.updates === 'ask' ? 'ask' : 'auto',
@@ -42,6 +46,13 @@ class Settings {
 
 	constructor() {
 		if (typeof window !== 'undefined') window.addEventListener('storage', (e) => e.key === KEY && (this.#values = load()));
+	}
+
+	get theme(): ThemeChoice {
+		return this.#values.theme;
+	}
+	set theme(theme: ThemeChoice) {
+		this.#set({ theme });
 	}
 
 	get dateStyle(): DateStyle {

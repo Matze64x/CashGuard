@@ -1,6 +1,7 @@
 /**
  * The app's colors (CSS custom properties in app.css) for charts, which can't use CSS directly.
- * Reactive: follows a switch between light and dark mode.
+ * Reactive: follows a switch between light and dark (keel/ui's `followTheme` sets `data-theme` on
+ * `<html>`: the setting, or the system's for Automatic).
  */
 const NAMES = ['text', 'muted', 'border', 'surface', 'accent', 'accent-soft', 'positive', 'negative'] as const;
 export type ChartColors = Record<(typeof NAMES)[number], string>;
@@ -14,7 +15,7 @@ class Theme {
 	colors = $state.raw<ChartColors>(read());
 
 	constructor() {
-		matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => (this.colors = read()));
+		new MutationObserver(() => (this.colors = read())).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 	}
 }
 

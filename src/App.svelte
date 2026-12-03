@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { displayKeys, errorMessage, NoticeMessage, Notices, notices, ShortcutHelp, shortcuts, touchFirst } from 'keel/ui';
+	import { AppHeader, errorMessage, NoticeMessage, Notices, notices, ShortcutHelp, shortcuts } from 'keel/ui';
 	import { tick } from 'svelte';
 	import { clock } from './lib/clock.svelte';
 	import DueInbox from './lib/DueInbox.svelte';
@@ -219,30 +219,17 @@
 <!-- iOS grays out files for a strict filter on some versions, so text files are allowed too -->
 <input type="file" accept=".json,application/json,text/plain" hidden bind:this={fileInput} onchange={onFileChosen} />
 
-<header>
-	<div class="title">
-		<h1>CashGuard</h1>
-	</div>
-	<nav aria-label="Sections">
-		{#each SECTIONS as s (s.id)}
-			<button class="tab" aria-current={section === s.id ? 'page' : undefined} title={displayKeys(s.keys)} onclick={() => (section = s.id)}
-				>{s.label}{#if s.id === 'manage' && dueCount > 0}<span class="due" aria-label={`, ${dueLabel} due`}>{dueLabel}</span>{/if}</button
-			>
-		{/each}
-	</nav>
-	<div class="tools">
-		<SyncSwitch {sync} />
-		{#if !touchFirst}<button class="tab icon help" aria-label="Keyboard shortcuts" title="?" onclick={() => (shortcuts.helpOpen = true)}>?</button>{/if}
-		<button class="tab icon" aria-label="Settings" title={displayKeys('Mod+,')} onclick={() => (settingsOpen = true)}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"
-				><path
-					fill="currentColor"
-					d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.67 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .44-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.48 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7"
-				/></svg
-			>
-		</button>
-	</div>
-</header>
+<AppHeader
+	title="CashGuard"
+	tabs={SECTIONS.map((s) => ({ id: s.id, label: s.label, keys: s.keys, badge: s.id === 'manage' ? dueCount : undefined, badgeLabel: 'due' }))}
+	current={section}
+	ontab={(id) => (section = id as typeof section)}
+	onhelp={() => (shortcuts.helpOpen = true)}
+	onsettings={() => (settingsOpen = true)}
+	settingsKeys="Mod+,"
+>
+	{#snippet tools()}<SyncSwitch {sync} />{/snippet}
+</AppHeader>
 
 <main class:wide={section === 'explore'}>
 
@@ -260,7 +247,6 @@
 				{dueLabel}
 				onreviewdue={() => (inboxOpen = true)}
 				onmakerecurring={makeRecurring}
-				emptyHint="Import a file in Settings, or press n to add a transaction."
 			/>
 		</div>
 		<div hidden={section !== 'explore'}>
@@ -332,38 +318,6 @@
 {/if}
 
 <style>
-	header {
-		position: sticky;
-		top: 0;
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		grid-template-areas: 'title nav tools';
-		column-gap: 1.25rem;
-		gap: 0.5rem;
-		align-items: center;
-		padding: max(0.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.75rem max(1rem, env(safe-area-inset-left));
-		background: var(--surface);
-		border-bottom: 1px solid var(--border);
-		z-index: 1;
-	}
-	.title {
-		grid-area: title;
-		display: flex;
-		align-items: baseline;
-		gap: 0.75rem;
-		min-width: 0;
-	}
-	h1 {
-		margin: 0;
-		font-size: 1.25rem;
-	}
-	.tools {
-		grid-area: tools;
-		justify-self: end;
-		display: flex;
-		gap: 0.4rem;
-		align-items: center;
-	}
 	/* lists read best narrow; Explore's charts and side-by-side panels use a laptop's width */
 	main {
 		max-width: 60rem;
@@ -372,68 +326,6 @@
 	}
 	main.wide {
 		max-width: 120rem;
-	}
-	nav {
-		grid-area: nav;
-		display: flex;
-		gap: 0.25rem;
-		overflow-x: auto;
-	}
-	.tab {
-		border: none;
-		border-radius: 0.5rem;
-		background: none;
-		color: var(--muted);
-		min-height: 2.25rem;
-	}
-	/* phones: the tools go next to the title, so the tabs fit in a row of their own; the
-	   shortcut help is for keyboards (? still opens it) */
-	@media (max-width: 40rem) {
-		header {
-			grid-template-columns: minmax(0, 1fr) auto;
-			grid-template-areas: 'title tools' 'nav nav';
-		}
-		.tab {
-			padding: 0.45rem 0.45rem;
-			font-size: 0.9rem;
-		}
-		.tools .tab.help {
-			display: none;
-		}
-	}
-	.tab .due {
-		margin-left: 0.35rem;
-		padding: 0 0.4rem;
-		border-radius: 1rem;
-		background: var(--accent);
-		color: var(--accent-text);
-		font-size: 0.75rem;
-		font-weight: 600;
-	}
-	.tab[aria-current='page'] {
-		color: var(--text);
-		background: var(--accent-soft);
-		font-weight: 600;
-	}
-	.tab.icon {
-		min-width: 2.25rem;
-		display: grid;
-		place-items: center;
-	}
-	/* (framed, so it's clear they can be clicked or tapped) */
-	.tools .tab.icon {
-		border: 1px solid var(--control-border);
-		padding: 0;
-	}
-	@media (hover: hover) {
-		.tools .tab.icon:hover {
-			border-color: var(--accent);
-			color: var(--text);
-		}
-	}
-	.tab svg {
-		width: 1.15rem;
-		height: 1.15rem;
 	}
 	.notice {
 		margin: 0.75rem 0.75rem 0;

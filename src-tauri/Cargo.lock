@@ -2645,7 +2645,7 @@ dependencies = [
 [[package]]
 name = "keel"
 version = "0.0.0"
-source = "git+https://github.com/Matze64x/Keel?rev=08129c3ddb9f5429edbc70ebc10d1cfa497b47b9#08129c3ddb9f5429edbc70ebc10d1cfa497b47b9"
+source = "git+https://github.com/Matze64x/Keel?rev=60e2024da93381bd580007f17320df960fda9808#60e2024da93381bd580007f17320df960fda9808"
 dependencies = [
  "gethostname",
  "getrandom 0.3.4",

@@ -64,7 +64,7 @@ test('a template is made with the keyboard and shows when it comes', async ({ pa
 	await page.keyboard.press('g');
 	await page.keyboard.press('m');
 	await expect(page.getByRole('listbox', { name: 'Recurring transactions' })).toContainText('Savings plan (ETF)');
-	await page.getByRole('region', { name: 'Recurring transactions' }).getByRole('button', { name: 'New' }).focus();
+	await page.getByRole('region', { name: 'Recurring transactions' }).getByRole('button', { name: 'New', exact: true }).focus();
 	await page.keyboard.press('Enter');
 	const editor = page.getByRole('dialog', { name: 'New recurring transaction' });
 	await page.keyboard.type('Gym');
@@ -191,7 +191,7 @@ test('a month of the savings plan: four times the amount and Enter', async ({ pa
 
 test('an invalid date only turns its field red: no text appears that moves the form', async ({ page }) => {
 	await page.getByRole('button', { name: /^Manage/ }).click();
-	await page.getByRole('region', { name: /Recurring/ }).getByRole('button', { name: 'New' }).click();
+	await page.getByRole('region', { name: /Recurring/ }).getByRole('button', { name: 'New', exact: true }).click();
 	const editor = page.getByRole('dialog', { name: 'New recurring transaction' });
 	const ends = editor.getByLabel('Ends');
 	// (what follows the field stays where it was)

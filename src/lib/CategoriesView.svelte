@@ -1,7 +1,7 @@
 <!-- Categories: add, rename, recolor, delete (only unused ones). In the focused list, Enter edits and Delete deletes. -->
 <script lang="ts">
 	import { addCategory, categoryUsage, deleteCategory, describeUse, updateCategory, type Category, type Id } from '../core';
-	import { attempt, Modal, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
+	import { attempt, EmptyState, Modal, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
 	import { CATEGORY_COLORS } from './palette';
 	import ColorPicker from './ui/ColorPicker.svelte';
 	import type { Workspace } from './workspace.svelte';
@@ -138,7 +138,7 @@
 		</div>
 	{/snippet}
 	{#snippet empty()}
-		<p class="empty">No categories yet. Add one with “New”.</p>
+		<EmptyState text="No categories yet." action="New category" onaction={openNew} />
 	{/snippet}
 </SelectableList>
 
@@ -206,11 +206,6 @@
 		color: var(--muted);
 		font-size: 0.9rem;
 		text-align: right;
-	}
-	.empty {
-		color: var(--muted);
-		text-align: center;
-		padding: 3rem 1rem;
 	}
 	form {
 		display: grid;

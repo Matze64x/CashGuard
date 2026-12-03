@@ -6,7 +6,7 @@
 <script lang="ts">
 	import { DATE_STYLES, formatDateAs, today, type DateStyle, type UtcSeconds } from '../core';
 	import { formatDay } from './display';
-	import { attempt, displayKeys, Modal, Segmented } from 'keel/ui';
+	import { attempt, displayKeys, Modal, Segmented, ThemeSetting } from 'keel/ui';
 	import { dataLocation, isDesktop } from 'keel/desktop';
 	import { files } from './desktop';
 	import { settings } from './settings.svelte';
@@ -65,18 +65,20 @@
 
 <Modal title="Settings" {onclose}>
 	<div class="settings">
+		<h3>Appearance</h3>
+		<ThemeSetting bind:value={() => settings.theme, (v) => (settings.theme = v)} />
 		<label for="date-style">Date format</label>
 		<select id="date-style" value={settings.dateStyle} onchange={(e) => (settings.dateStyle = e.currentTarget.value as DateStyle)}>
 			{#each DATE_STYLES as style (style)}
 				<option value={style}>{style} ({formatDateAs(sample, style)})</option>
 			{/each}
 		</select>
-		<p class="muted">These settings apply to this device only.</p>
+		<p class="muted note">On this device only.</p>
 		<hr />
 		<Devices {sync} formatDate={(ms) => formatDay(Math.floor(ms / 1000) as UtcSeconds)} />
 		<hr />
 		<h3>Data</h3>
-		<div class="row">
+		<div class="button-row">
 			<button type="button" disabled={busy} title={displayKeys('Mod+o')} onclick={onimport}>Import</button>
 			<button type="button" disabled={busy} title={displayKeys('Mod+s')} onclick={onexport}>Export</button>
 			{#if workspace.canUndoImport}<button type="button" disabled={busy} onclick={onundoimport}>Undo import</button>{/if}
@@ -176,6 +178,9 @@
 		font-size: 0.85rem;
 		margin: 0.5rem 0 0;
 	}
+	.note {
+		margin: 0;
+	}
 	.version {
 		margin: 0;
 	}
@@ -235,10 +240,5 @@
 	}
 	.ask {
 		margin: 0;
-	}
-	.primary.danger {
-		background: var(--negative);
-		border-color: var(--negative);
-		color: var(--accent-text);
 	}
 </style>

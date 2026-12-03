@@ -28,7 +28,7 @@
 		type RecurringDraft,
 		type TransactionDraft,
 	} from '../core';
-	import { attempt, displayKeys, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
+	import { attempt, displayKeys, EmptyState, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
 	import { formatDate, formatEuro, plural } from './display';
 	import { filter } from './filter.svelte';
 	import FilterBar from './FilterBar.svelte';
@@ -40,7 +40,6 @@
 		workspace,
 		active,
 		notify,
-		emptyHint,
 		onshowaccounts,
 		dueCount,
 		dueLabel,
@@ -51,7 +50,6 @@
 		/** Whether this view is the one shown (its shortcuts only apply then) */
 		active: boolean;
 		notify: (text: string, undo?: boolean) => void;
-		emptyHint: string;
 		/** Switches to the accounts */
 		onshowaccounts: () => void;
 		/** Due occurrences of recurring transactions */
@@ -295,7 +293,8 @@
 		</div>
 	{/snippet}
 	{#snippet empty()}
-		<p class="empty">{filtered ? 'Nothing matches the filter.' : `No transactions yet. ${emptyHint}`}</p>
+		{#if filtered}<p class="empty">Nothing matches the filter.</p>
+		{:else}<EmptyState text="No transactions yet. Add the first one, or import a file in Settings." action="New transaction" onaction={() => openNew()} />{/if}
 	{/snippet}
 </SelectableList>
 

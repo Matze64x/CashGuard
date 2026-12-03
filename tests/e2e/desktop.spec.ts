@@ -360,7 +360,7 @@ test('a portable copy checks only when asked, and Download opens the release pag
 	await asRelease(page, 'portable');
 	const settings = await openSettings(page);
 	// no update setting: it never updates itself
-	await expect(settings.getByRole('radio', { name: 'Automatic' })).toHaveCount(0);
+	await expect(settings.getByRole('radiogroup', { name: 'Updates' })).toHaveCount(0);
 	expect((await fakeState(page)).log).toEqual([]);
 	await settings.getByRole('button', { name: 'Check for updates' }).click();
 	await expect(settings).toContainText('Version 2026-12-01 abc1234 available.');

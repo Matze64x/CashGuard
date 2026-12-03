@@ -4,7 +4,7 @@
 	ones happens in the inbox (d).
 -->
 <script lang="ts">
-	import { attempt, displayKeys, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
+	import { attempt, displayKeys, EmptyState, SelectableList, shortcuts, showError, touchFirst } from 'keel/ui';
 	import {
 		addRecurring,
 		deleteRecurring,
@@ -175,9 +175,7 @@
 		</div>
 	{/snippet}
 	{#snippet empty()}
-		<p class="empty">
-			No recurring transactions yet. Add one with “New”, or “Make recurring…” on a transaction.
-		</p>
+		<EmptyState text="No recurring transactions yet. Add one, or use “Make recurring…” on a transaction." action="New recurring transaction" onaction={() => openNew()} />
 	{/snippet}
 </SelectableList>
 
@@ -264,11 +262,6 @@
 		background: var(--accent);
 		color: var(--accent-text);
 		font-size: 0.8rem;
-	}
-	.empty {
-		color: var(--muted);
-		text-align: center;
-		padding: 3rem 1rem;
 	}
 	.due-note {
 		color: var(--muted);
