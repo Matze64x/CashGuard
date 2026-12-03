@@ -149,7 +149,7 @@
 </dl>
 
 {#if editing}
-	<Modal title={editing.original === null ? 'New account' : 'Edit account'} onclose={close}>
+	<Modal compact title={editing.original === null ? 'New account' : 'Edit account'} onclose={close}>
 		<form
 			onsubmit={(e) => {
 				e.preventDefault();
