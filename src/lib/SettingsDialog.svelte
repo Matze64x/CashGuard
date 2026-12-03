@@ -63,7 +63,7 @@
 	}
 </script>
 
-<Modal title="Settings" closeButton {onclose}>
+<Modal title="Settings" {onclose}>
 	<div class="settings">
 		<label for="date-style">Date format</label>
 		<select id="date-style" value={settings.dateStyle} onchange={(e) => (settings.dateStyle = e.currentTarget.value as DateStyle)}>
@@ -154,7 +154,7 @@
 </Modal>
 
 {#if confirmingClear}
-	<Modal closeButton title="Clear data?" onclose={() => (confirmingClear = false)}>
+	<Modal title="Clear data?" onclose={() => (confirmingClear = false)}>
 		<p class="ask">Deletes all transactions, categories, accounts and recurring transactions on this device. Other devices keep theirs{isDesktop && settings.backupPath ? ', and so does the backup file' : ''}. Export first to keep a copy.</p>
 		<div class="buttons">
 			<button type="button" onclick={() => (confirmingClear = false)}>Cancel</button>

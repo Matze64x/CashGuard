@@ -50,7 +50,7 @@
 	const warnings = $derived(candidate.ok ? candidate.plan.warnings.map((w) => WARNINGS[w]) : []);
 </script>
 
-<Modal closeButton title={`Import “${candidate.fileName}”`} {onclose}>
+<Modal title={`Import “${candidate.fileName}”`} {onclose}>
 	{#if !candidate.ok}
 		<p class="error">The file can't be imported:</p>
 		<ul class="issues">
@@ -61,7 +61,7 @@
 		</ul>
 		<div class="buttons">
 			<!-- svelte-ignore a11y_autofocus -->
-			<button onclick={onclose} autofocus>Close</button>
+			<button onclick={onclose} autofocus>OK</button>
 		</div>
 	{:else}
 		{#each warnings as warning (warning)}

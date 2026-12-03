@@ -96,8 +96,7 @@ test('filtering, the due inbox, settings and devices are reachable by touch', as
 	await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).tap();
 	await page.getByRole('button', { name: 'Enter them' }).tap();
 	await expect(page.getByRole('dialog')).toBeVisible();
-	// the × in the title bar (the first of the two Close buttons)
-	await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().tap();
+	await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Settings' }).tap();
 	await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'Devices' })).toBeVisible();

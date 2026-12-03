@@ -99,7 +99,7 @@
 		dates.length > 1 ? ` · then ${dates.slice(1, 4).map(formatDate).join(', ')}${dates.length > 4 || more ? ', …' : ''}` : '';
 </script>
 
-<Modal closeButton title="Due recurring transactions" {onclose} wide>
+<Modal title="Due recurring transactions" {onclose} wide>
 	<div class="inbox">
 		<div class="entry">
 			{#if current && occurrence}
@@ -155,7 +155,7 @@
 		</div>
 	</div>
 	<!-- (Escape closes it too; a touch screen needs a button) -->
-	<div class="close"><button type="button" onclick={onclose}>Close</button></div>
+	<div class="close"><button type="button" onclick={onclose}>OK</button></div>
 </Modal>
 
 <style>

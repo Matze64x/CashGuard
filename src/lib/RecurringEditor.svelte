@@ -130,7 +130,7 @@
 	}
 </script>
 
-<Modal closeButton {title} {onclose}>
+<Modal {title} {onclose}>
 	<form
 		novalidate
 		onsubmit={(e) => {
