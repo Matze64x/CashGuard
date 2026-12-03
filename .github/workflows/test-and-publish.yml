@@ -14,7 +14,7 @@ concurrency:
 jobs:
   app:
     # (the same Keel commit as in package.json: it runs keel-test-e2e from node_modules)
-    uses: Matze64x/Keel/.github/workflows/app-test-and-publish.yml@e252363d2cf4ead7c1a5239d648dc1bbe6edf4ff
+    uses: Matze64x/Keel/.github/workflows/app-test-and-publish.yml@0bbf38dfb4cfdc49af7cfdcecc705db26455a4f7
     with:
       env-prefix: CASHGUARD
     permissions:
@@ -25,7 +25,7 @@ jobs:
   # packages and publishes a GitHub Release with latest.json, which installed copies update from
   release:
     needs: app
-    uses: Matze64x/Keel/.github/workflows/app-release.yml@e252363d2cf4ead7c1a5239d648dc1bbe6edf4ff
+    uses: Matze64x/Keel/.github/workflows/app-release.yml@0bbf38dfb4cfdc49af7cfdcecc705db26455a4f7
     with:
       name: CashGuard
     secrets:

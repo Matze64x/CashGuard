@@ -42,7 +42,7 @@
 	const sync = startSync(workspace, reportSync);
 
 	// end-to-end tests drive the sync through this (dev builds only; removed from production builds)
-	if (import.meta.env.DEV) Object.assign(window, { __cashguardTest: { workspace, SyncManager, syncFormat, syncNames, notices, sync } });
+	if (import.meta.env.DEV || import.meta.env.VITE_E2E) Object.assign(window, { __cashguardTest: { workspace, SyncManager, syncFormat, syncNames, notices, sync } });
 	let loadError = $state<string | null>(null);
 	$effect(() => {
 		const stop = workspace
