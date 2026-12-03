@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hashText } from './keel-sync';
-import { fileAction, openSettings } from './app';
+import { openSettings, undoImport } from './app';
 
 const FIXTURE = readFileSync(fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url)), 'utf8');
 const BASE = { text: FIXTURE, hash: hashText(FIXTURE), previous: null };
@@ -73,7 +73,7 @@ test('stored data loads: the working copy, its file name, undo import, the revis
 	await page.keyboard.press('Escape');
 
 	// undoing the import saves on top of the stored revision
-	await fileAction(page, 'Undo import');
+	await undoImport(page);
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 	const stored = await inStore<{ current: { working: string; fileName: string | null }; beforeImport: unknown; revision: number }>(page, `return store.get('cashguard-workspace-v2');`);
 	expect(stored).toMatchObject({ current: { fileName: null }, beforeImport: null, revision: 8 });

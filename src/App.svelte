@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AppHeader, errorMessage, NoticeMessage, Notices, notices, ShortcutHelp, shortcuts } from 'keel/ui';
+	import { AppHeader, errorMessage, NoticeMessage, Notices, notices, ShortcutHelp, shortcuts, UndoImportNotice } from 'keel/ui';
 	import { tick } from 'svelte';
 	import { clock } from './lib/clock.svelte';
 	import DueInbox from './lib/DueInbox.svelte';
@@ -194,16 +194,10 @@
 		if (chosen?.ok) {
 			void run(async () => {
 				await workspace.applyImport(chosen);
-				return 'Imported.';
+				// (the banner says so and offers Undo import: UndoImportNotice)
+				return null;
 			});
 		}
-	}
-
-	function undoImport() {
-		void run(async () => {
-			await workspace.undoImport();
-			return 'Import undone.';
-		});
 	}
 
 	function exportFile() {
@@ -259,6 +253,7 @@
 </main>
 
 <Notices undo={{ available: !!workspace.undoLabel, run: undo, keys: 'Mod+z' }}>
+	<UndoImportNotice {workspace} />
 	{#if workspace.backupError}
 		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
 	{/if}
@@ -295,10 +290,6 @@
 			settingsOpen = false;
 			exportFile();
 		}}
-		onundoimport={() => {
-			settingsOpen = false;
-			undoImport();
-		}}
 		onclear={() => {
 			settingsOpen = false;
 			const failed = workspace.unreadable;
@@ -322,7 +313,7 @@
 	main {
 		max-width: 60rem;
 		margin: 0 auto;
-		padding: 0 env(safe-area-inset-right) max(1rem, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+		padding: 0 env(safe-area-inset-right) calc(5rem + env(safe-area-inset-bottom)) env(safe-area-inset-left);
 	}
 	main.wide {
 		max-width: 120rem;

@@ -8,7 +8,7 @@
  * _install_on_exit, _install, _open_page).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { fileAction, openSettings } from './app';
+import { fileAction, importBanner, openSettings } from './app';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -180,9 +180,7 @@ test.beforeEach(async ({ page }) => {
 
 test('import with a preview, and export where the user chooses', async ({ page }) => {
 	await importFile(page);
-	const settings = await openSettings(page);
-	await expect(settings.getByRole('button', { name: 'Undo import' })).toBeVisible();
-	await settings.getByRole('button', { name: 'Done' }).click();
+	await expect(importBanner(page).getByRole('button', { name: 'Undo import' })).toBeVisible();
 
 	await addTransaction(page, 'Bought on the desktop');
 	await onFake(page, 'fake.dialogPath = arg', '/home/user/export');

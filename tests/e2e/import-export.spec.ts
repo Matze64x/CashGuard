@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fileAction, openSettings } from './app';
+import { fileAction, importBanner, openSettings, undoImport } from './app';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -52,14 +52,29 @@ test('import, persist, export and undo', async ({ page }) => {
 		expect(readFileSync(await file.path(), 'utf8')).toBe(fixtureText());
 	}
 
-	// undo restores the empty state including the file name, also after a reload
-	await fileAction(page, 'Undo import');
+	// undo (the banner after the import) restores the empty state including the file name, also after a reload
+	await expect(importBanner(page)).toBeVisible();
+	await undoImport(page);
+	await expect(importBanner(page)).toBeHidden();
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 	await page.reload();
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 	settings = await openSettings(page);
 	await expect(settings).not.toContainText('edge-cases.json');
-	await expect(settings.getByRole('button', { name: 'Undo import' })).toBeHidden();
+	await settings.getByRole('button', { name: 'Done' }).click();
+	await expect(importBanner(page)).toBeHidden();
+});
+
+test('dismissing the import banner keeps the import, also after a reload', async ({ page }) => {
+	await page.goto('/');
+	await importFile(page, FIXTURE);
+	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
+	await expect(page.getByText('46 transactions')).toBeVisible();
+	await importBanner(page).getByRole('button', { name: 'Dismiss' }).click();
+	await expect(importBanner(page)).toBeHidden();
+	await page.reload();
+	await expect(page.getByText('46 transactions')).toBeVisible();
+	await expect(importBanner(page)).toBeHidden();
 });
 
 test('a second import adds and updates, but never removes', async ({ page }, testInfo) => {
@@ -146,7 +161,7 @@ test('on touch devices, export uses the share sheet', async ({ page }) => {
 	await importFile(page, FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
 	await fileAction(page, 'Export');
-	await expect(page.getByRole('status')).toContainText('Exported');
+	await expect(page.getByRole('status').filter({ hasText: 'Exported' })).toBeVisible();
 	const shared = await page.evaluate(() => (window as unknown as { shared: { name: string; text: string } }).shared);
 	expect(shared.name).toBe('edge-cases.json');
 	expect(shared.text).toBe(fixtureText());
@@ -164,7 +179,7 @@ test('if saving fails, nothing changes and the error is shown', async ({ page })
 	// (syncing reports that it can't start too: storage is broken)
 	await expect(page.getByRole('alert').filter({ hasText: 'Something went wrong' })).toContainText('The disk is full');
 	await expect(page.getByText('No transactions yet')).toBeVisible();
-	await expect((await openSettings(page)).getByRole('button', { name: 'Undo import' })).toBeHidden();
+	await expect(importBanner(page)).toBeHidden();
 });
 
 test('clear data: asks first, deletes everything here, with no undo; not while syncing', async ({ page }) => {

@@ -16,7 +16,15 @@ export async function openSettings(page: Page) {
 }
 
 /** Clicks one of the file actions, which are in the settings (the dialog closes) */
-export async function fileAction(page: Page, name: 'Import' | 'Export' | 'Undo import') {
+export async function fileAction(page: Page, name: 'Import' | 'Export') {
 	const dialog = await openSettings(page);
 	await dialog.getByRole('button', { name, exact: true }).click();
+}
+
+/** The banner after an import ("Imported." with Undo import) */
+export const importBanner = (page: Page) => page.locator('.notices .notice').filter({ hasText: 'Imported.' });
+
+/** Undoes the import with the banner's button */
+export async function undoImport(page: Page) {
+	await importBanner(page).getByRole('button', { name: 'Undo import' }).click();
 }
