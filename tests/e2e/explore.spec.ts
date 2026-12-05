@@ -16,7 +16,7 @@ async function importFixture(page: Page) {
 	await expect(page.getByText('46 transactions')).toBeVisible();
 }
 
-// errors in the page (e.g. thrown by ECharts in a timer) fail the test
+// errors in the page fail the test
 let pageErrors: Error[] = [];
 test.afterEach(() => expect(pageErrors.map((e) => e.message)).toEqual([]));
 
@@ -245,4 +245,94 @@ test('an unfinished month shows where it is heading', async ({ page }) => {
 	await expect(expected).toBeVisible();
 	// expenses as usual after the 20th; income: nothing usually comes then
 	await expect(expected).toContainText('Income 10.000,00 € Expenses -10.583,54 € Net -583,54 €');
+});
+
+/** How many months the timeline shows, and the first and last of them ("2026-11-01") */
+async function shownMonths(page: Page) {
+	const first = (await chart(page).getAttribute('data-first'))!;
+	const last = (await chart(page).getAttribute('data-last'))!;
+	const month = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+	return { first, last, count: month(last) - month(first) + 1 };
+}
+
+const tooltip = (page: Page) => page.getByRole('region', { name: 'Timeline' }).locator('.tooltip');
+
+test('the timeline: a month’s numbers show on hover, or on a tap with a touch screen', async ({ page }) => {
+	const labels = await monthLabels(page);
+	const month = labels.at(-1)!;
+	const box = (await chart(page).boundingBox())!;
+	if (test.info().project.use.hasTouch) await page.touchscreen.tap(month.x, box.y + box.height / 3);
+	else await page.mouse.move(month.x, box.y + box.height / 3);
+	await expect(tooltip(page)).toContainText(month.name);
+	await expect(tooltip(page)).toContainText('Income');
+	await expect(tooltip(page)).toContainText('Balance');
+	if (!test.info().project.use.hasTouch) {
+		await page.mouse.move(box.x + box.width / 2, box.y - 40);
+		await expect(tooltip(page)).toBeHidden();
+	}
+});
+
+test('the timeline: the wheel zooms, dragging sideways moves through the months', async ({ page }) => {
+	test.skip(!!test.info().project.use.hasTouch, 'no mouse wheel in mobile WebKit');
+	const before = await shownMonths(page);
+	const box = (await chart(page).boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+	await page.mouse.wheel(0, -100);
+	await expect.poll(async () => (await shownMonths(page)).count).toBeLessThan(before.count);
+	const zoomed = await shownMonths(page);
+	// drag to the right: earlier months
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width / 2 + 200, box.y + box.height / 3, { steps: 5 });
+	await page.mouse.up();
+	await expect.poll(async () => (await shownMonths(page)).last < zoomed.last).toBe(true);
+	expect((await shownMonths(page)).count).toBe(zoomed.count);
+	// (a drag chooses no month)
+	await expect(page.getByRole('list', { name: 'Active filters' })).toHaveCount(0);
+	await page.mouse.wheel(0, 300);
+	await expect.poll(async () => (await shownMonths(page)).count).toBeGreaterThan(zoomed.count);
+});
+
+test('the timeline: the slider’s handles choose the months shown', async ({ page }) => {
+	const before = await shownMonths(page);
+	const box = (await chart(page).boundingBox())!;
+	const handles = chart(page).locator('.slider .handle');
+	const start = (await handles.first().boundingBox())!;
+	const y = start.y + start.height / 2;
+	// the left handle to the right: fewer months
+	await page.mouse.move(start.x + start.width / 2, y);
+	await page.mouse.down();
+	await page.mouse.move(start.x + start.width / 2 + box.width / 16, y, { steps: 5 });
+	await page.mouse.up();
+	await expect.poll(async () => (await shownMonths(page)).first > before.first).toBe(true);
+	expect((await shownMonths(page)).last).toBe(before.last);
+	// the marked part moves the months, keeping how many
+	const narrowed = await shownMonths(page);
+	const filler = (await chart(page).locator('.slider .filler').boundingBox())!;
+	await page.mouse.move(filler.x + filler.width / 2, y);
+	await page.mouse.down();
+	await page.mouse.move(filler.x + filler.width / 2 - box.width / 8, y, { steps: 5 });
+	await page.mouse.up();
+	await expect.poll(async () => (await shownMonths(page)).last < narrowed.last).toBe(true);
+	expect((await shownMonths(page)).count).toBe(narrowed.count);
+});
+
+test('the timeline: pinching zooms', async ({ page }) => {
+	const before = await shownMonths(page);
+	const box = (await chart(page).boundingBox())!;
+	// two fingers moving apart (pointer events, as a touch screen sends them)
+	await chart(page).evaluate((svg, { x, y }) => {
+		const send = (type: string, pointerId: number, clientX: number) =>
+			svg.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: 'touch', clientX, clientY: y, button: 0, bubbles: true, isPrimary: pointerId === 1 }));
+		send('pointerdown', 1, x - 40);
+		send('pointerdown', 2, x + 40);
+		for (let d = 40; d <= 160; d += 20) {
+			send('pointermove', 1, x - d);
+			send('pointermove', 2, x + d);
+		}
+		send('pointerup', 1, x - 160);
+		send('pointerup', 2, x + 160);
+	}, { x: box.x + box.width / 2, y: box.y + box.height / 3 });
+	await expect.poll(async () => (await shownMonths(page)).count).toBeLessThan(before.count);
+	// (a pinch chooses no month)
+	await expect(page.getByRole('list', { name: 'Active filters' })).toHaveCount(0);
 });

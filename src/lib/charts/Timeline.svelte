@@ -10,7 +10,6 @@
 -->
 <script lang="ts">
 	import { Segmented, touchFirst } from 'keel/ui';
-	import type { EChartsType } from 'echarts/core';
 	import { untrack } from 'svelte';
 	import {
 		chartPeriod,
@@ -36,8 +35,7 @@
 	import { clock } from '../clock.svelte';
 	import { filter } from '../filter.svelte';
 	import type { Workspace } from '../workspace.svelte';
-	import Chart from './Chart.svelte';
-	import { theme } from './theme.svelte';
+	import { niceScale } from './scale';
 
 	let {
 		workspace,
@@ -81,8 +79,6 @@
 		// (nothing more expected: nothing to show)
 		return income === null || expenses === null || (income === t.income && expenses === t.expenses) ? null : { index: current.index, income, expenses };
 	});
-	/** Only the current month's value, the rest empty: for the dashed "still to come" bars */
-	const onlyCurrent = (value: number) => months.map((_, i) => (i === current?.index && value !== 0 ? value : null));
 
 	// by category: the side's transactions of the largest categories, as positive amounts
 	const stacks = $derived.by(() => {
@@ -161,177 +157,262 @@
 		}
 	});
 
-	function onready(instance: EChartsType) {
-		// remember zooming with the wheel or the slider, so updates keep it
-		instance.on('datazoom', () => {
-			const [zoomed] = (instance.getOption() as { dataZoom?: { startValue?: number; endValue?: number }[] }).dataZoom ?? [];
-			if (zoomed?.startValue !== undefined && zoomed.endValue !== undefined) zoom = { start: zoomed.startValue, end: zoomed.endValue };
-		});
-		// a click anywhere in a month's column selects it, not just on its bars
-		instance.getZr().on('click', (event) => {
-			// by category, a click on a bar filters by its category (below) instead
-			if (view === 'categories' && event.target) return;
-			const point = [event.offsetX, event.offsetY];
-			if (!instance.containPixel({ gridIndex: 0 }, point)) return;
-			const [index] = instance.convertFromPixel({ gridIndex: 0 }, point) as unknown as number[];
-			if (index !== undefined) select(Math.round(index), (event.event as MouseEvent | undefined)?.shiftKey ?? false);
-		});
-		instance.on('click', (params) => {
-			if (view !== 'categories') return;
-			const { seriesId, dataIndex, event } = params as { seriesId?: string; dataIndex: number; event?: { event?: MouseEvent } };
-			if (seriesId?.startsWith('category-')) filter.set({ categories: [seriesId.slice('category-'.length) as Id] });
-			// "Other" is no single category: the month, as a click next to the bars
-			else select(dataIndex, event?.event?.shiftKey ?? false);
-		});
+	const euros = (cents: number) => cents / 100; // display only
+	const axisEuros = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+
+	// ---- drawing (own SVG, in pixels of the box: text stays sharp and labels thin out when narrow)
+
+	let width = $state(0);
+	const HEIGHT = 320;
+	const TOP = 16;
+	/** The x axis (the months' labels below it, then the zoom slider) */
+	const AXIS = HEIGHT - 56;
+	const SLIDER = { y: HEIGHT - 28, height: 20 };
+	/** Roughly how wide a label is, for the margins */
+	const textWidth = (text: string) => text.length * 7;
+
+	/** What's drawn per month, in euros */
+	interface Column {
+		/** From the bottom up: [value, the stack's start] (bars from 0) */
+		up: { kind: 'income' | 'category' | 'other' | 'projected'; from: number; to: number; color: string; id?: Id }[];
+		down: { kind: 'expense' | 'projected'; from: number; to: number; color: string }[];
+		net: number | null;
+		balance: number | null;
 	}
 
-	const euros = (cents: number) => cents / 100; // display only
-	/** What a custom series' `renderItem` gets to work with (the part used here) */
-	type CustomApi = { value: (dimension: number) => number; coord: (point: number[]) => [number, number]; size: (size: number[]) => [number, number] };
-	const axisEuros = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
-	/** The rest of a month's projection: an outline with a dashed border */
-	const dashed = (color: string) => ({ color: 'transparent', borderColor: color, borderWidth: 1.5, borderType: 'dashed' as const });
+	const columns = $derived.by((): Column[] =>
+		months.map((_, i) => {
+			if (stacks) {
+				const up: Column['up'] = [];
+				let sum = 0;
+				for (const s of stacks.series) {
+					const v = euros(s.values[i]!);
+					if (v > 0) up.push({ kind: 'category', from: sum, to: (sum += v), color: s.color, id: s.id });
+				}
+				const other = euros(stacks.other[i]!);
+				if (other > 0) up.push({ kind: 'other', from: sum, to: (sum += other), color: 'var(--border)' });
+				if (stacks.estimate?.index === i) up.push({ kind: 'projected', from: sum, to: sum + euros(stacks.estimate.value - stacks.estimate.sum), color: 'var(--muted)' });
+				return { up, down: [], net: null, balance: null };
+			}
+			const t = totals[i]!;
+			const income = euros(t.income);
+			const expenses = euros(t.expenses);
+			const up: Column['up'] = income > 0 ? [{ kind: 'income', from: 0, to: income, color: 'var(--positive)' }] : [];
+			const down: Column['down'] = expenses < 0 ? [{ kind: 'expense', from: 0, to: expenses, color: 'var(--negative)' }] : [];
+			// what the current month is heading for, beyond what it has so far
+			if (estimate?.index === i) {
+				if (estimate.income !== t.income) up.push({ kind: 'projected', from: income, to: euros(estimate.income), color: 'var(--positive)' });
+				if (estimate.expenses !== t.expenses) down.push({ kind: 'projected', from: expenses, to: euros(estimate.expenses), color: 'var(--negative)' });
+			}
+			return { up, down, net: showNet ? income + expenses : null, balance: showBalance ? euros(t.balance) : null };
+		}),
+	);
 
-	const option = $derived.by(() => {
-		const c = theme.colors;
-		const axis = { axisLine: { lineStyle: { color: c.border } }, axisLabel: { color: c.muted }, splitLine: { lineStyle: { color: c.border } } };
-		// the filter's period
-		const highlight = { silent: true, itemStyle: { color: c['accent-soft'] }, data: selection ? [[{ xAxis: labels[selection.start] }, { xAxis: labels[selection.end] }]] : [] };
-		return {
-			animation: false,
-			grid: { left: 8, right: 8, top: 16, bottom: 56 },
-			dataZoom: [
-				{ type: 'inside', startValue: shown.start, endValue: shown.end, minValueSpan: 1 },
-				{
-					type: 'slider',
-					startValue: shown.start,
-					endValue: shown.end,
-					minValueSpan: 1,
-					height: 20,
-					bottom: 8,
-					borderColor: c.border,
-					fillerColor: c['accent-soft'],
-					handleStyle: { color: c.surface, borderColor: c.muted },
-					moveHandleStyle: { color: c.border },
-					textStyle: { color: c.muted },
-					dataBackground: { lineStyle: { color: c.border }, areaStyle: { color: c.border } },
-					brushSelect: false,
-				},
-			],
-			tooltip: {
-				trigger: 'axis',
-				axisPointer: { type: 'shadow' },
-				backgroundColor: c.surface,
-				borderColor: c.border,
-				textStyle: { color: c.text },
-				formatter: (params: { dataIndex: number }[]) => {
-					const i = params[0]?.dataIndex ?? -1;
-					const t = totals[i];
-					if (!t) return '';
-					return stacks ? categoryTooltip(t.month, i) : tooltipHtml(t.month, t.income, t.expenses, t.balance, i);
-				},
-			},
-			xAxis: { type: 'category', data: labels, ...axis, splitLine: { show: false }, axisTick: { show: false } },
-			yAxis: [
-				{ type: 'value', ...axis, axisLabel: { color: c.muted, formatter: (v: number) => axisEuros.format(v) } },
-				{ type: 'value', show: !stacks && showBalance, ...axis, splitLine: { show: false }, axisLabel: { color: c.accent, formatter: (v: number) => axisEuros.format(v) } },
-			],
-			series: stacks
-				? [
-						...stacks.series.map((category, i) => ({
-							id: `category-${category.id}`,
-							name: category.name,
-							type: 'bar',
-							stack: 'category',
-							data: category.values.map(euros),
-							itemStyle: { color: category.color },
-							...(i === 0 && { markArea: highlight }),
-						})),
-						{ id: 'other', name: 'Other', type: 'bar', stack: 'category', data: stacks.other.map(euros), itemStyle: { color: c.border }, ...(stacks.series.length === 0 && { markArea: highlight }) },
-						{
-							id: 'projected',
-							name: 'Projected',
-							type: 'bar',
-							stack: 'category',
-							silent: true,
-							data: stacks.estimate ? onlyCurrent(euros(stacks.estimate.value - stacks.estimate.sum)) : [],
-							itemStyle: dashed(c.muted),
-						},
-					]
-				: [
-				{
-					name: 'Income',
-					type: 'bar',
-					stack: 'month',
-					data: totals.map((t) => euros(t.income)),
-					itemStyle: { color: c.positive, opacity: showNet ? 0.35 : 1 },
-					markArea: highlight,
-				},
-				{
-					name: 'Expenses',
-					type: 'bar',
-					stack: 'month',
-					data: totals.map((t) => euros(t.expenses)),
-					itemStyle: { color: c.negative, opacity: showNet ? 0.35 : 1 },
-				},
-				{
-					// what the current month is heading for, on top of what it has so far
-					name: 'Income projected',
-					type: 'bar',
-					stack: 'month',
-					silent: true,
-					data: estimate ? onlyCurrent(euros(estimate.income - totals[estimate.index]!.income)) : [],
-					itemStyle: dashed(c.positive),
-				},
-				{
-					name: 'Expenses projected',
-					type: 'bar',
-					stack: 'month',
-					silent: true,
-					data: estimate ? onlyCurrent(euros(estimate.expenses - totals[estimate.index]!.expenses)) : [],
-					itemStyle: dashed(c.negative),
-				},
-				{
-					// the net: a narrow bar centered on the month, in front of income and expenses
-					name: 'Net',
-					type: 'custom',
-					z: 3,
-					data: showNet ? totals.map((t, i) => [i, euros(t.income + t.expenses)]) : [],
-					renderItem: (_: unknown, api: CustomApi) => {
-						const [x, y0] = api.coord([api.value(0), 0]);
-						const [, y1] = api.coord([api.value(0), api.value(1)]);
-						const width = Math.max(3, api.size([1, 0])[0] * 0.3);
-						return {
-							type: 'rect',
-							shape: { x: x - width / 2, y: Math.min(y0, y1), width, height: Math.abs(y1 - y0) },
-							style: { fill: api.value(1) >= 0 ? c.positive : c.negative },
-						};
-					},
-				},
-				{
-					// a wider line in the background color under the balance: an outline that keeps it
-					// visible where it crosses bars
-					name: 'Balance outline',
-					type: 'line',
-					yAxisIndex: 1,
-					z: 4,
-					silent: true,
-					data: showBalance ? totals.map((t) => euros(t.balance)) : [],
-					symbol: 'none',
-					lineStyle: { color: c.surface, width: 7 },
-				},
-				{
-					name: 'Balance',
-					type: 'line',
-					yAxisIndex: 1,
-					z: 5,
-					data: showBalance ? totals.map((t) => euros(t.balance)) : [],
-					symbol: 'none',
-					lineStyle: { color: c.accent, width: 3 },
-					itemStyle: { color: c.accent },
-				},
-				],
+	const visible = $derived(columns.slice(shown.start, shown.end + 1));
+	const valueScale = $derived(niceScale(visible.flatMap((c) => [...c.up.map((b) => b.to), ...c.down.map((b) => b.to), c.net ?? 0])));
+	const balanceScale = $derived(!stacks && showBalance ? niceScale(visible.map((c) => c.balance ?? 0)) : null);
+	const left = $derived(8 + Math.max(...valueScale.ticks.map((t) => textWidth(axisEuros.format(t)))));
+	const right = $derived(8 + (balanceScale ? 8 + Math.max(...balanceScale.ticks.map((t) => textWidth(axisEuros.format(t)))) : 0));
+	const plotWidth = $derived(Math.max(1, width - left - right));
+	const count = $derived(shown.end - shown.start + 1);
+	const band = $derived(plotWidth / count);
+	/** The left edge of a month's column (an index into `months`) */
+	const columnX = (i: number) => left + (i - shown.start) * band;
+	const y = (v: number) => TOP + ((valueScale.max - v) / (valueScale.max - valueScale.min)) * (AXIS - TOP);
+	const balanceY = (v: number) => (balanceScale ? TOP + ((balanceScale.max - v) / (balanceScale.max - balanceScale.min)) * (AXIS - TOP) : 0);
+	const barWidth = $derived(Math.max(1, band * 0.6));
+	const netWidth = $derived(Math.max(3, band * 0.3));
+	/** Every how many months a label fits (counted back from the last shown, so it's labeled) */
+	const labelEvery = $derived(Math.max(1, Math.ceil(46 / band)));
+	const balanceLine = $derived(
+		visible
+			.map((c, k) => (c.balance === null ? null : `${columnX(shown.start + k) + band / 2},${balanceY(c.balance)}`))
+			.filter((p) => p !== null)
+			.join(' '),
+	);
+
+	// the zoom slider: all months, the shown ones marked
+	const sliderX = (index: number) => left + (index / Math.max(1, months.length)) * plotWidth;
+	const activity = $derived.by(() => {
+		const sizes = totals.map((t) => t.income - t.expenses);
+		const top = Math.max(1, ...sizes);
+		const step = plotWidth / Math.max(1, months.length);
+		const points = sizes.map((v, i) => `${left + (i + 0.5) * step},${SLIDER.y + SLIDER.height - (v / top) * (SLIDER.height - 2)}`);
+		return points.length ? `M${left},${SLIDER.y + SLIDER.height} L${points.join(' L')} L${left + plotWidth},${SLIDER.y + SLIDER.height} Z` : '';
+	});
+
+	// ---- zooming, panning, choosing months, the tooltip (pointer events: mouse, touch and pen alike)
+
+	/** At least two months shown */
+	function setShown(start: number, end: number) {
+		const last = months.length - 1;
+		const span = Math.min(last, Math.max(1, end - start));
+		const from = Math.max(0, Math.min(last - span, start));
+		zoom = { start: from, end: from + span };
+	}
+
+	/** Zooms by `factor` (above 1: more months) around the point `fraction` of the way across */
+	function zoomBy(factor: number, fraction: number) {
+		const span = count;
+		let next = Math.round(span * factor);
+		if (next === span) next += factor > 1 ? 1 : -1;
+		next = Math.max(2, Math.min(months.length, next));
+		const start = Math.round(shown.start + fraction * (span - next));
+		setShown(start, start + next - 1);
+	}
+
+	/** The month (index into `months`) under an x position in the box, or null outside the plot */
+	function monthAt(x: number): number | null {
+		if (x < left || x > left + plotWidth) return null;
+		return Math.max(shown.start, Math.min(shown.end, shown.start + Math.floor((x - left) / band)));
+	}
+
+	let svg = $state<SVGSVGElement>();
+	let hovered = $state<{ index: number; x: number; y: number } | null>(null);
+	let tooltipWidth = $state(0);
+	let tooltipHeight = $state(0);
+
+	const point = (event: PointerEvent | WheelEvent) => {
+		const box = svg!.getBoundingClientRect();
+		return { x: event.clientX - box.left, y: event.clientY - box.top };
+	};
+
+	/** The pointers down on the plot (two: pinching) and how the gesture started */
+	const pointers = new Map<number, { x: number; y: number }>();
+	let gesture: { kind: 'tap' | 'pan'; x: number; start: number; end: number } | { kind: 'pinch'; distance: number; center: number; start: number; end: number } | { kind: 'slider'; part: 'start' | 'end' | 'move'; x: number; start: number; end: number } | null = null;
+
+	function pinchOf() {
+		const [a, b] = [...pointers.values()];
+		return { distance: Math.max(1, Math.abs(a!.x - b!.x)), center: (a!.x + b!.x) / 2 };
+	}
+
+	function onpointerdown(event: PointerEvent) {
+		if (event.button !== 0 || months.length === 0) return;
+		const p = point(event);
+		// (keeps the drag when the pointer leaves the chart; synthetic events have no pointer to capture)
+		try {
+			svg!.setPointerCapture(event.pointerId);
+		} catch {
+			// dragging still works while over the chart
+		}
+		pointers.set(event.pointerId, p);
+		const { start, end } = shown;
+		if (pointers.size === 2) {
+			gesture = { kind: 'pinch', ...pinchOf(), start, end };
+			hovered = null;
+			return;
+		}
+		if (p.y >= SLIDER.y - 4) {
+			const a = sliderX(start);
+			const b = sliderX(end + 1);
+			// (the marked part between the handles moves them both; when it's narrow, its middle still does)
+			const edge = Math.min(10, (b - a) / 4);
+			const part = p.x > a + edge && p.x < b - edge ? 'move' : Math.abs(p.x - a) <= 12 && Math.abs(p.x - a) <= Math.abs(p.x - b) ? 'start' : Math.abs(p.x - b) <= 12 ? 'end' : null;
+			if (part) gesture = { kind: 'slider', part, x: p.x, start, end };
+			else {
+				// beside the marked months: move them there
+				const center = Math.round(((p.x - left) / plotWidth) * months.length);
+				const span = end - start;
+				setShown(center - Math.round(span / 2), center - Math.round(span / 2) + span);
+				gesture = null;
+			}
+			return;
+		}
+		gesture = { kind: 'tap', x: p.x, start, end };
+	}
+
+	function onpointermove(event: PointerEvent) {
+		const p = point(event);
+		if (!pointers.has(event.pointerId)) {
+			// a mouse hovering: the month's numbers
+			if (event.pointerType === 'mouse') showTooltip(p);
+			return;
+		}
+		pointers.set(event.pointerId, p);
+		if (!gesture) return;
+		if (gesture.kind === 'pinch' && pointers.size === 2) {
+			const now = pinchOf();
+			const span = gesture.end - gesture.start + 1;
+			const next = Math.max(2, Math.min(months.length, Math.round((span * gesture.distance) / now.distance)));
+			const fraction = Math.max(0, Math.min(1, (gesture.center - left) / plotWidth));
+			const anchor = gesture.start + fraction * span;
+			const start = Math.round(anchor - ((now.center - left) / plotWidth) * next);
+			setShown(start, start + next - 1);
+		} else if (gesture.kind === 'slider') {
+			const moved = Math.round(((p.x - gesture.x) / plotWidth) * months.length);
+			if (gesture.part === 'move') setShown(gesture.start + moved, gesture.end + moved);
+			else if (gesture.part === 'start') setShown(Math.min(gesture.start + moved, gesture.end - 1), gesture.end);
+			else setShown(gesture.start, Math.max(gesture.end + moved, gesture.start + 1));
+		} else if (gesture.kind === 'tap' || gesture.kind === 'pan') {
+			// dragging sideways moves through the months
+			if (gesture.kind === 'tap' && Math.abs(p.x - gesture.x) < 6) return;
+			const moved = Math.round((gesture.x - p.x) / band);
+			gesture = { ...gesture, kind: 'pan' };
+			hovered = null;
+			setShown(gesture.start + moved, gesture.end + moved);
+		}
+	}
+
+	function onpointerup(event: PointerEvent) {
+		if (!pointers.delete(event.pointerId)) return;
+		const ended = gesture;
+		if (pointers.size > 0) {
+			// one finger of a pinch lifted: the other doesn't start a new gesture
+			gesture = null;
+			return;
+		}
+		gesture = null;
+		if (event.type !== 'pointerup' || ended?.kind !== 'tap') return;
+		const p = point(event);
+		const index = monthAt(p.x);
+		if (index === null || p.y > AXIS) return;
+		// by category, a click on a category's bar shows only it; elsewhere it chooses the month
+		const segment = stacks ? columns[index]!.up.find((b) => b.kind === 'category' && p.y <= y(b.from) && p.y >= y(b.to)) : undefined;
+		if (segment?.id !== undefined) filter.set({ categories: [segment.id] });
+		else select(index, event.shiftKey);
+		// (on touch screens the tap shows the month's numbers too)
+		if (event.pointerType !== 'mouse') showTooltip(p);
+	}
+
+	function showTooltip(p: { x: number; y: number }) {
+		const index = p.y <= AXIS ? monthAt(p.x) : null;
+		hovered = index === null ? null : { index, ...p };
+	}
+
+	// the wheel zooms (not passive: it keeps the page from scrolling meanwhile)
+	$effect(() => {
+		const element = svg;
+		if (!element) return;
+		const wheel = (event: WheelEvent) => {
+			const p = point(event);
+			if (monthAt(p.x) === null || p.y > AXIS || event.deltaY === 0) return;
+			event.preventDefault();
+			zoomBy(event.deltaY > 0 ? 1.2 : 1 / 1.2, (p.x - left) / plotWidth);
 		};
+		element.addEventListener('wheel', wheel, { passive: false });
+		return () => element.removeEventListener('wheel', wheel);
+	});
+
+	// a tap elsewhere hides the tooltip a tap showed
+	$effect(() => {
+		if (!hovered || !svg) return;
+		const element = svg;
+		const away = (event: PointerEvent) => {
+			if (!element.contains(event.target as Node)) hovered = null;
+		};
+		window.addEventListener('pointerdown', away);
+		return () => window.removeEventListener('pointerdown', away);
+	});
+
+	const tooltip = $derived.by(() => {
+		if (!hovered) return null;
+		const t = totals[hovered.index];
+		if (!t) return null;
+		const center = columnX(hovered.index) + band / 2;
+		// beside the month, flipped where it wouldn't fit
+		const x = center + band / 2 + 8 + tooltipWidth <= width ? center + band / 2 + 8 : Math.max(0, center - band / 2 - 8 - tooltipWidth);
+		const top = Math.max(0, Math.min(HEIGHT - tooltipHeight, hovered.y - tooltipHeight / 2));
+		return { x, top, html: stacks ? categoryTooltip(t.month, hovered.index) : tooltipHtml(t.month, t.income, t.expenses, t.balance, hovered.index) };
 	});
 
 	const tooltipRow = (label: string, value: number, color?: string) =>
@@ -340,7 +421,7 @@
 
 	/** The month's end projected (see `estimate`) under a heading, for the tooltip */
 	const tooltipEstimate = (rows: string) =>
-		`<div style="margin-top:0.4rem;padding-top:0.3rem;border-top:1px dashed ${theme.colors.border};color:${theme.colors.muted}">Expected by the month's end</div>${rows}`;
+		`<div style="margin-top:0.4rem;padding-top:0.3rem;border-top:1px dashed var(--border);color:var(--muted)">Expected by the month's end</div>${rows}`;
 
 	function tooltipHtml(month: CivilDate, income: number, expenses: number, balance: number, i: number): string {
 		const rest =
@@ -353,7 +434,7 @@
 	/** The month's categories, largest first (without the empty ones) */
 	function categoryTooltip(month: CivilDate, i: number): string {
 		if (!stacks) return '';
-		const rows = [...stacks.series.map((s) => ({ name: s.name, color: s.color, value: s.values[i]! })), { name: 'Other', color: theme.colors.border, value: stacks.other[i]! }]
+		const rows = [...stacks.series.map((s) => ({ name: s.name, color: s.color, value: s.values[i]! })), { name: 'Other', color: 'var(--border)', value: stacks.other[i]! }]
 			.filter((r) => r.value !== 0)
 			.sort((a, b) => b.value - a.value);
 		const sum = rows.reduce((total, r) => total + r.value, 0);
@@ -381,7 +462,87 @@
 </div>
 <!-- the numbers are in the tooltip and in the totals below; the chart itself is for looking at -->
 <div aria-hidden="true">
-	<Chart {option} {onready} />
+	<div class="chart" bind:clientWidth={width}>
+		{#if width > 0 && months.length > 0}
+			<!-- svelte-ignore a11y_no_static_element_interactions (made for the mouse and touch: the period can also be set with the keyboard in the filter dialog) -->
+			<svg
+				bind:this={svg}
+				width={width}
+				height={HEIGHT}
+				data-first={months[shown.start]}
+				data-last={months[shown.end]}
+				{onpointerdown}
+				{onpointermove}
+				{onpointerup}
+				onpointercancel={onpointerup}
+				onpointerleave={(event) => event.pointerType === 'mouse' && pointers.size === 0 && (hovered = null)}
+			>
+				<!-- the filter's period -->
+				{#if selection && selection.end >= shown.start && selection.start <= shown.end}
+					{@const from = Math.max(selection.start, shown.start)}
+					{@const to = Math.min(selection.end, shown.end)}
+					<rect class="period" x={columnX(from)} y={TOP} width={(to - from + 1) * band} height={AXIS - TOP} />
+				{/if}
+				{#if hovered}<rect class="pointer" x={columnX(hovered.index)} y={TOP} width={band} height={AXIS - TOP} />{/if}
+				{#each valueScale.ticks as t (t)}
+					<line class="grid" x1={left} x2={left + plotWidth} y1={y(t)} y2={y(t)} />
+					<text class="tick" x={left - 6} y={y(t) + 4}>{axisEuros.format(t)}</text>
+				{/each}
+				{#if balanceScale}
+					{#each balanceScale.ticks as t (t)}
+						<text class="tick balance" x={left + plotWidth + 6} y={balanceY(t) + 4}>{axisEuros.format(t)}</text>
+					{/each}
+				{/if}
+				{#each visible as column, k (shown.start + k)}
+					{@const i = shown.start + k}
+					{@const x = columnX(i) + (band - barWidth) / 2}
+					{#each [...column.up, ...column.down] as bar, b (b)}
+						{@const top = y(Math.max(bar.from, bar.to))}
+						{@const height = Math.max(0, Math.abs(y(bar.from) - y(bar.to)))}
+						{#if bar.kind === 'projected'}
+							<!-- where the month is heading: an outline with a dashed border -->
+							<rect class="projected" x={x + 0.75} y={top} width={Math.max(0, barWidth - 1.5)} height={height} style:stroke={bar.color} />
+						{:else}
+							<rect x={x} y={top} width={barWidth} height={height} style:fill={bar.color} class:light={!stacks && column.net !== null} />
+						{/if}
+					{/each}
+					{#if column.net !== null && column.net !== 0}
+						<!-- the net: a narrow bar centered on the month, in front of income and expenses -->
+						<rect
+							x={columnX(i) + (band - netWidth) / 2}
+							y={y(Math.max(0, column.net))}
+							width={netWidth}
+							height={Math.abs(y(0) - y(column.net))}
+							style:fill={column.net > 0 ? 'var(--positive)' : 'var(--negative)'}
+						/>
+					{/if}
+					{#if (shown.end - i) % labelEvery === 0}
+						<text class="label" x={columnX(i) + band / 2} y={AXIS + 16}>{labels[i]}</text>
+					{/if}
+				{/each}
+				<line class="axis" x1={left} x2={left + plotWidth} y1={y(0)} y2={y(0)} />
+				{#if balanceLine}
+					<!-- a wider line in the surface color under the balance: an outline that keeps it visible where it crosses bars -->
+					<polyline class="balance-outline" points={balanceLine} />
+					<polyline class="balance-line" points={balanceLine} />
+				{/if}
+				<!-- the zoom slider: all months, the shown ones marked; drag its handles or the marked part -->
+				<g class="slider">
+					<rect class="track" x={left} y={SLIDER.y} width={plotWidth} height={SLIDER.height} />
+					{#if activity}<path class="activity" d={activity} />{/if}
+					<rect class="filler" x={sliderX(shown.start)} y={SLIDER.y} width={sliderX(shown.end + 1) - sliderX(shown.start)} height={SLIDER.height} />
+					{#each [sliderX(shown.start), sliderX(shown.end + 1)] as hx, h (h)}
+						<rect class="handle" x={hx - 4} y={SLIDER.y - 2} width="8" height={SLIDER.height + 4} rx="2" />
+					{/each}
+				</g>
+			</svg>
+			{#if tooltip}
+				<div class="tooltip" style:left="{tooltip.x}px" style:top="{tooltip.top}px" bind:offsetWidth={tooltipWidth} bind:offsetHeight={tooltipHeight}>
+					{@html tooltip.html}
+				</div>
+			{/if}
+		{/if}
+	</div>
 </div>
 <p class="hint">
 	{touchFirst ? 'Tap a month to show it. Pinch or use the slider to zoom.' : 'Click a month to show it, Shift+click for several. Zoom with the wheel or the slider.'}{current && (stacks ? stacks.estimate : estimate) ? ' Dashed: where this month is heading.' : ''}
@@ -397,6 +558,93 @@
 {/if}
 
 <style>
+	.chart {
+		position: relative;
+		height: 320px;
+		/* sideways drags and pinching are the chart's (zoom, pan); scrolling up and down stays the page's */
+		touch-action: pan-y;
+	}
+	svg {
+		display: block;
+		overflow: visible;
+	}
+	text {
+		fill: var(--muted);
+		font-size: 12px;
+	}
+	.tick {
+		text-anchor: end;
+	}
+	.tick.balance {
+		text-anchor: start;
+		fill: var(--accent);
+	}
+	.label {
+		text-anchor: middle;
+	}
+	.grid {
+		stroke: var(--border);
+	}
+	.axis {
+		stroke: var(--control-border);
+	}
+	.period {
+		fill: var(--accent-soft);
+	}
+	.pointer {
+		fill: color-mix(in srgb, var(--muted) 12%, transparent);
+	}
+	rect.light {
+		opacity: 0.35;
+	}
+	.projected {
+		fill: none;
+		stroke-width: 1.5;
+		stroke-dasharray: 4 3;
+	}
+	polyline {
+		fill: none;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.balance-outline {
+		stroke: var(--surface);
+		stroke-width: 7;
+	}
+	.balance-line {
+		stroke: var(--accent);
+		stroke-width: 3;
+	}
+	.slider .track {
+		fill: none;
+		stroke: var(--border);
+	}
+	.slider .activity {
+		fill: var(--border);
+	}
+	.slider .filler {
+		fill: var(--accent-soft);
+		cursor: grab;
+	}
+	.slider .handle {
+		fill: var(--surface);
+		stroke: var(--muted);
+		cursor: ew-resize;
+	}
+	.tooltip {
+		position: absolute;
+		z-index: 1;
+		min-width: 11rem;
+		padding: 0.5rem 0.65rem;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		background: var(--surface);
+		color: var(--text);
+		font-size: 0.85rem;
+		box-shadow: 0 6px 16px rgb(0 0 0 / 0.15);
+		pointer-events: none;
+		white-space: nowrap;
+	}
 	.layers {
 		display: flex;
 		flex-wrap: wrap;
