@@ -6,7 +6,7 @@
 <script lang="ts">
 	import { DATE_STYLES, formatDateAs, today, type DateStyle, type UtcSeconds } from '../core';
 	import { formatDay } from './display';
-	import { attempt, displayKeys, Modal, Segmented, ThemeSetting } from 'keel/ui';
+	import { attempt, displayKeys, Modal, OpenSourceLicenses, Segmented, ThemeSetting } from 'keel/ui';
 	import { dataLocation, isDesktop } from 'keel/desktop';
 	import { files } from './desktop';
 	import { settings } from './settings.svelte';
@@ -114,9 +114,10 @@
 		<hr />
 		<h3>App</h3>
 		<p class="muted version">Version {APP_VERSION}</p>
-		<div class="row">
+		<div class="button-row">
 			<!-- (copy() right in the click: Safari allows the clipboard only during the tap) -->
 			<button type="button" onclick={() => void log.copy().then((ok) => (logCopied = ok))}>Copy log</button>
+			<OpenSourceLicenses />
 			{#if logCopied === true}<span class="muted status" role="status">Log copied. Paste it into a message.</span>{/if}
 		</div>
 		{#if logCopied === false}<p class="error" role="alert">Can’t copy the log here.</p>{/if}

@@ -117,7 +117,8 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		await dialog.getByText('Enter the code instead').click();
 		await dialog.getByLabel('Pairing code').fill(code);
 		await dialog.getByRole('button', { name: 'Pair', exact: true }).click();
-		await expect(dialog.getByRole('status').or(dialog.getByRole('alert'))).toContainText('Paired with Test PC', { timeout: 20_000 });
+		// (filtered: a quick sync's "Synced with Test PC" notice can show in the dialog too)
+		await expect(dialog.getByRole('status').filter({ hasText: 'Paired with' }).or(dialog.getByRole('alert'))).toContainText('Paired with Test PC', { timeout: 20_000 });
 		await expect(dialog.getByText('connected', { exact: true })).toBeVisible();
 		await dialog.getByRole('button', { name: 'Done' }).click();
 

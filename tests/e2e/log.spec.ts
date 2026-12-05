@@ -38,3 +38,12 @@ test('"Copy log" copies the header and what happened, also from before a restart
 	expect(text).toMatch(/^CashGuard log, copied \d{4}-\d\d-\d\d /);
 	expect(text).toMatch(/\n\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} info  sync  Sync turned on/);
 });
+
+test('Settings → App shows the third-party notices', async ({ page }) => {
+	await page.goto('/');
+	const settings = await openSettings(page);
+	await settings.getByRole('button', { name: 'Open-source licenses' }).click();
+	const dialog = page.getByRole('dialog', { name: /licenses/i });
+	await expect(dialog).toContainText('Third-party software in CashGuard');
+	await expect(dialog).toContainText('Mozilla Public License');
+});
