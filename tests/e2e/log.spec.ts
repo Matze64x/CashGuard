@@ -31,7 +31,8 @@ test('"Copy log" copies the header and what happened, also from before a restart
 
 	const settings = await openSettings(page);
 	await settings.getByRole('button', { name: 'Copy log' }).click();
-	await expect(settings.getByRole('status')).toHaveText('Log copied. Paste it into a message.');
+	// (a notice, shown over the open dialog)
+	await expect(page.getByRole('status').filter({ hasText: 'Log copied. Paste it into a message.' })).toBeVisible();
 	// (WebKit doesn't let a page read the clipboard)
 	if (testInfo.project.name === 'iphone') return;
 	const text = await page.evaluate(() => navigator.clipboard.readText());
