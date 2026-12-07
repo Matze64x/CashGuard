@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fileAction, importBanner, openSettings, undoImport } from './app';
+import { exportedName, fileAction, importBanner, openSettings, undoImport } from './app';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -33,9 +33,6 @@ test('import, persist, export and undo', async ({ page }) => {
 	// the working copy survives a reload
 	await page.reload();
 	await expect(page.getByText('46 transactions')).toBeVisible();
-	let settings = await openSettings(page);
-	await expect(settings).toContainText('Last file: edge-cases.json');
-	await settings.getByRole('button', { name: 'Done' }).click();
 
 	// importing the same file again changes nothing
 	await importFile(page, FIXTURE);
@@ -59,9 +56,7 @@ test('import, persist, export and undo', async ({ page }) => {
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 	await page.reload();
 	await expect(page.getByText('No transactions yet')).toBeVisible();
-	settings = await openSettings(page);
-	await expect(settings).not.toContainText('edge-cases.json');
-	await settings.getByRole('button', { name: 'Done' }).click();
+	if (!test.info().project.use.hasTouch) expect(await exportedName(page)).toBe('cashguard.json');
 	await expect(importBanner(page)).toBeHidden();
 });
 
@@ -213,8 +208,6 @@ test('clear data: asks first, deletes everything here, with no undo; not while s
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 	await page.reload();
 	await expect(page.getByText('No transactions yet')).toBeVisible();
-	settings = await openSettings(page);
-	await expect(settings).not.toContainText('Last file:');
 });
 
 /** Stores a working copy directly, as if an earlier (or later) version of the app had saved it */

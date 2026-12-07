@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hashText } from './keel-sync';
-import { openSettings, undoImport } from './app';
+import { exportedName, openSettings, undoImport } from './app';
 
 const FIXTURE = readFileSync(fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url)), 'utf8');
 const BASE = { text: FIXTURE, hash: hashText(FIXTURE), previous: null };
@@ -68,9 +68,7 @@ const baseOf = (page: Page, peer: string) =>
 test('stored data loads: the working copy, its file name, undo import, the revision and a device’s base', async ({ page }) => {
 	await seed(page);
 	expect(await baseOf(page, 'peer-a')).toEqual({ hash: BASE.hash, transactions: 46 });
-	const settings = await openSettings(page);
-	await expect(settings).toContainText('Last file: mine.json');
-	await page.keyboard.press('Escape');
+	if (!test.info().project.use.hasTouch) expect(await exportedName(page)).toBe('mine.json');
 
 	// undoing the import saves on top of the stored revision
 	await undoImport(page);

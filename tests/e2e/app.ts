@@ -21,6 +21,13 @@ export async function fileAction(page: Page, name: 'Import' | 'Export') {
 	await dialog.getByRole('button', { name, exact: true }).click();
 }
 
+/** The file name Export suggests (the last file imported or exported). Not on touch screens: mobile WebKit has no downloads */
+export async function exportedName(page: Page): Promise<string> {
+	const download = page.waitForEvent('download');
+	await fileAction(page, 'Export');
+	return (await download).suggestedFilename();
+}
+
 /** The banner after an import ("Imported." with Undo import) */
 export const importBanner = (page: Page) => page.locator('.notices .notice').filter({ hasText: 'Imported.' });
 
