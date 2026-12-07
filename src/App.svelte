@@ -4,12 +4,13 @@
 	import { clock } from './lib/clock.svelte';
 	import DueInbox from './lib/DueInbox.svelte';
 	import ManageView from './lib/ManageView.svelte';
-	import { dueList, syncFormat, type ChangeSummary, type RecurringDraft } from './core';
+	import { DATE_STYLES, dueList, formatDateAs, syncFormat, today, type ChangeSummary, type DateStyle, type RecurringDraft, type UtcSeconds } from './core';
 	import ExploreView from './lib/ExploreView.svelte';
 	import ImportDialog from './lib/ImportDialog.svelte';
 	import { SyncManager, SyncSwitch, type SyncReport } from 'keel/sync';
 	import { startSync, syncNames } from './lib/sync';
-	import SettingsDialog from './lib/SettingsDialog.svelte';
+	import { SettingsDialog } from 'keel/settings';
+	import { formatDay } from './lib/display';
 	import TransactionsView from './lib/TransactionsView.svelte';
 	import { settings } from './lib/settings.svelte';
 	import { updates } from './lib/updates.svelte';
@@ -278,10 +279,14 @@
 
 {#if settingsOpen}
 	<SettingsDialog
+		bind:theme={() => settings.theme, (v) => (settings.theme = v)}
 		{workspace}
 		{sync}
+		{updates}
+		formatDate={(ms) => formatDay(Math.floor(ms / 1000) as UtcSeconds)}
 		{busy}
 		loadFailed={workspace.unreadable}
+		clears="all transactions, categories, accounts and recurring transactions"
 		onimport={() => {
 			settingsOpen = false;
 			importFile();
@@ -301,7 +306,18 @@
 			});
 		}}
 		onclose={() => (settingsOpen = false)}
-	/>
+	>
+		{#snippet appearance()}
+			{@const sample = today()}
+			<label for="date-style">Date format</label>
+			<select id="date-style" value={settings.dateStyle} onchange={(e) => (settings.dateStyle = e.currentTarget.value as DateStyle)}>
+				{#each DATE_STYLES as style (style)}
+					<option value={style}>{style} ({formatDateAs(sample, style)})</option>
+				{/each}
+			</select>
+			<p class="muted note">On this device only.</p>
+		{/snippet}
+	</SettingsDialog>
 {/if}
 
 {#if candidate}
