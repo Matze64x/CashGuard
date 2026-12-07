@@ -315,7 +315,6 @@
 					<option value={style}>{style} ({formatDateAs(sample, style)})</option>
 				{/each}
 			</select>
-			<p class="muted note">On this device only.</p>
 		{/snippet}
 	</SettingsDialog>
 {/if}
