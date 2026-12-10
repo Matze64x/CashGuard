@@ -101,7 +101,44 @@ async function addTransaction(page: Page, description: string) {
 
 const row = (page: Page, text: string) => page.getByRole('option').filter({ hasText: text });
 
-test('two devices sync additions, edits and deletions both ways, and keep their base across restarts', async ({ browser }) => {
+interface Dataset {
+	id: string;
+	name: string;
+	renamedAt: number;
+}
+
+/** The device's data set (keel/workspace's `dataset`) */
+const datasetOf = (page: Page) => page.evaluate(() => (window as never as { __cashguardTest: { workspace: { dataset: Dataset | null } } }).__cashguardTest.workspace.dataset);
+
+/** What the device's latest sync manager says about a peer whose data set isn't related, or null */
+const unrelated = (page: Page, peer: string) =>
+	page.evaluate((peer) => (window as never as { __managers: { unrelated: Record<string, { theirs: Dataset; mine: Dataset }> }[] }).__managers.at(-1)!.unrelated[peer] ?? null, peer);
+
+/** The user chose "Combine data sets" for that peer */
+const combine = (page: Page, peer: string) => page.evaluate((peer) => (window as never as { __managers: { combine(id: string): void }[] }).__managers.at(-1)!.combine(peer), peer);
+
+/** Removes the data set from the stored workspace, as a version before data sets stored it */
+async function storeWithoutDataset(page: Page) {
+	await page.evaluate(async () => {
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('keyval-store');
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		const transaction = db.transaction('keyval', 'readwrite');
+		const store = transaction.objectStore('keyval');
+		const request = store.get('cashguard-workspace-v2');
+		request.onsuccess = () => {
+			const { dataset: _, ...value } = request.result as { dataset?: unknown };
+			store.put(value, 'cashguard-workspace-v2');
+		};
+		await new Promise((resolve) => (transaction.oncomplete = resolve));
+		db.close();
+	});
+	await page.reload();
+}
+
+test('two devices with data are combined only when asked, then sync additions, edits and deletions both ways, and keep their base across restarts', async ({ browser }) => {
 	const pcContext = await browser.newContext();
 	const phoneContext = await browser.newContext();
 	const pc = await openDevice(pcContext, 'pc-1', 'pc');
@@ -111,10 +148,21 @@ test('two devices sync additions, edits and deletions both ways, and keep their 
 	await addTransaction(phone.page, 'Bought on the phone');
 	await connect(pc, phone);
 
-	// first sync: both sides combined
+	// both have data and never synced: their data sets aren't related, nothing is merged
+	await expect.poll(() => unrelated(pc.page, 'phone-1')).toEqual({ theirs: { id: expect.any(String), name: 'phone-1', renamedAt: 0 }, mine: { id: expect.any(String), name: 'pc-1', renamedAt: 0 } });
+	await expect.poll(() => unrelated(phone.page, 'pc-1')).not.toBe(null);
+	await expect(pc.page.getByText('46 transactions')).toBeVisible();
+	await expect(phone.page.getByText('1 transaction', { exact: true })).toBeVisible();
+
+	// the user combines them (on the phone): both sides have everything and one data set
+	await combine(phone.page, 'pc-1');
 	await expect(pc.page.getByText('47 transactions')).toBeVisible();
 	await expect(phone.page.getByText('47 transactions')).toBeVisible();
 	await expect(phone.page.getByRole('status')).toContainText('Synced with pc-1');
+	await expect.poll(() => unrelated(pc.page, 'phone-1')).toBe(null);
+	const [pcSet, phoneSet] = [await datasetOf(pc.page), await datasetOf(phone.page)];
+	expect(pcSet).not.toBe(null);
+	expect(phoneSet!.id).toBe(pcSet!.id);
 
 	// an edit on the phone reaches the PC
 	await phone.page.getByRole('searchbox').fill('Bought on the phone');
@@ -175,6 +223,63 @@ test('clearing the data on one device deletes nothing elsewhere: the next sync b
 	await connect(pc, phone);
 	await expect(phone.page.getByText('46 transactions')).toBeVisible();
 	await expect(pc.page.getByText('46 transactions')).toBeVisible();
+
+	await pcContext.close();
+	await phoneContext.close();
+});
+
+test('devices that synced before data sets existed get one at their next sync, and keep syncing without asking', async ({ browser }) => {
+	const pcContext = await browser.newContext();
+	const phoneContext = await browser.newContext();
+	const pc = await openDevice(pcContext, 'pc-1', 'pc');
+	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
+	await importFixture(pc.page);
+	await connect(pc, phone);
+	await expect(phone.page.getByText('46 transactions')).toBeVisible();
+
+	// both updated from a version without data sets: their stored workspaces have none, but each
+	// has a base for the other
+	await storeWithoutDataset(pc.page);
+	await storeWithoutDataset(phone.page);
+	await expect(pc.page.getByText('46 transactions')).toBeVisible();
+	await expect(phone.page.getByText('46 transactions')).toBeVisible();
+	expect(await datasetOf(pc.page)).toBe(null);
+	expect(await datasetOf(phone.page)).toBe(null);
+
+	// both changed apart, then sync: no question, and one data set on both
+	await addTransaction(pc.page, 'Added on the PC');
+	await addTransaction(phone.page, 'Added on the phone');
+	await connect(pc, phone);
+	await expect(pc.page.getByText('48 transactions')).toBeVisible();
+	await expect(phone.page.getByText('48 transactions')).toBeVisible();
+	expect(await unrelated(pc.page, 'phone-1')).toBe(null);
+	expect(await unrelated(phone.page, 'pc-1')).toBe(null);
+	await expect.poll(async () => (await datasetOf(phone.page))?.id).toBe((await datasetOf(pc.page))?.id);
+	expect(await datasetOf(pc.page)).not.toBe(null);
+
+	await pcContext.close();
+	await phoneContext.close();
+});
+
+test('a data set renamed in Settings keeps its name and passes it on at the next sync', async ({ browser }) => {
+	const pcContext = await browser.newContext();
+	const phoneContext = await browser.newContext();
+	const pc = await openDevice(pcContext, 'pc-1', 'pc');
+	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
+	await importFixture(pc.page);
+
+	const settings = await openSettings(pc.page);
+	await settings.getByLabel('Data set').fill('Household');
+	await settings.getByRole('button', { name: 'Rename' }).click();
+	await expect.poll(async () => (await datasetOf(pc.page))?.name).toBe('Household');
+	await pc.page.keyboard.press('Escape');
+	await pc.page.reload();
+	await expect((await openSettings(pc.page)).getByLabel('Data set')).toHaveValue('Household');
+	await pc.page.keyboard.press('Escape');
+
+	await connect(pc, phone);
+	await expect(phone.page.getByText('46 transactions')).toBeVisible();
+	await expect.poll(async () => (await datasetOf(phone.page))?.name).toBe('Household');
 
 	await pcContext.close();
 	await phoneContext.close();
