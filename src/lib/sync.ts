@@ -5,6 +5,8 @@
  */
 import { createSync, type SyncReport } from 'keel/sync';
 import { syncFormat, type ChangeSummary } from '../core';
+import { keelSettings } from './keel-settings';
+import { updates } from './updates.svelte';
 import type { Workspace } from './workspace.svelte';
 
 export const syncNames = {
@@ -18,7 +20,7 @@ export const syncNames = {
 
 /** The sync for where the app runs (the desktop app's or a phone's/browser's) */
 export function startSync(workspace: Workspace, report: (report: SyncReport<ChangeSummary>) => void) {
-	return createSync({ workspace, format: syncFormat, names: syncNames, report });
+	return createSync({ workspace, format: syncFormat, names: syncNames, report, settings: keelSettings.forSync(updates) });
 }
 
 export type CashGuardSync = ReturnType<typeof startSync>;

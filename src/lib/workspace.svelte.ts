@@ -19,7 +19,7 @@ import {
 	type UtcSeconds,
 } from '../core';
 import { files } from './desktop';
-import { settings } from './settings.svelte';
+import { keelSettings } from './keel-settings';
 
 export type ImportCandidate = KeelImportCandidate<CashGuardData, ImportPlan>;
 
@@ -41,7 +41,7 @@ export class Workspace extends KeelWorkspace<CashGuardData, ImportPlan, UtcSecon
 				isNewer: (errors) => errors[0]?.path === 'Version' && errors[0].message.includes('newer version'),
 				isEmpty: (d) => d.transactions.length + d.categories.length + d.accounts.length + d.recurring.length === 0,
 			},
-			backupPath: { get: () => settings.backupPath, set: (p) => (settings.backupPath = p) },
+			backupPath: keelSettings.backupPathSetting,
 		});
 	}
 }

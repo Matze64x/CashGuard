@@ -4,8 +4,8 @@
  * real disk), file dialogs that return a configured path, and a window whose closing the test
  * requests like the user would. Matches @tauri-apps/api 2.x's IPC (invoke, transformCallback,
  * plugin:event|listen, plugin:dialog|open/save/message, plugin:path|resolve_directory/join,
- * plugin:window|destroy) and Keel's updater commands (updater_status, _check, _download,
- * _install_on_exit, _install, _open_page).
+ * plugin:window|destroy), Keel's updater commands (updater_status, _check, _download,
+ * _install_on_exit, _install, _open_page) and Keel's settings file (keel_settings_read, _write).
  */
 import { expect, test, type Page } from '@playwright/test';
 import { fileAction, importBanner, openSettings } from './app';
@@ -33,6 +33,10 @@ interface Fake {
 	update: { version: string; display: string | null; notes: null; date: null; page: null } | null;
 	/** Updater commands and file writes, in order */
 	log: string[];
+	/** keel-settings.json in the data folder (null: none yet) */
+	keelSettings: string | null;
+	/** keel_settings_read/_write reject (as a fake that doesn't know them) */
+	keelSettingsFail: boolean;
 	fire(event: string): void;
 	save(): void;
 }
@@ -56,6 +60,8 @@ async function installFakeTauri(page: Page) {
 				updateMode: null as string | null,
 				update: null as unknown,
 				log: [] as string[],
+				keelSettings: null as string | null,
+				keelSettingsFail: false,
 				...(stored ? JSON.parse(stored) : {}),
 				fire: (event: string) => listeners.forEach((name, id) => name === event && callbacks[id]?.({ event, id, payload: null })),
 				save: () => sessionStorage.setItem('fake', JSON.stringify(fake)),
@@ -90,6 +96,15 @@ async function installFakeTauri(page: Page) {
 					fake.save();
 				},
 				data_location: () => ['/home/me/CashGuard-data', true],
+				keel_settings_read: () => {
+					if (fake.keelSettingsFail) throw 'unknown command keel_settings_read';
+					return fake.keelSettings;
+				},
+				keel_settings_write: ({ text }) => {
+					if (fake.keelSettingsFail) throw 'unknown command keel_settings_write';
+					fake.keelSettings = text as string;
+					fake.save();
+				},
 				updater_status: () => {
 					if (!fake.updateMode) throw 'unknown command updater_status';
 					return { mode: fake.updateMode, version: '2026.1130.7', problem: null };
@@ -380,4 +395,45 @@ test('an installed copy: Update writes the backup first, then installs', async (
 	const log = (await fakeState(page)).log;
 	expect(log.lastIndexOf(`write ${BACKUP}`)).toBeLessThan(log.indexOf('updater_install'));
 	expect(await transactionsIn(page, BACKUP)).toBe(47);
+});
+
+const SETTINGS_KEY = 'cashguard-settings-v1';
+
+/** Restarts the installed copy with these stored app settings and this keel-settings.json */
+async function restartWith(page: Page, own: { updates: string; backupPath: string | null }, file: string | null, fail = false) {
+	await page.evaluate(([key, own]) => localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), ...own })), [SETTINGS_KEY, own] as const);
+	await onFake(page, 'fake.keelSettings = arg.file; fake.keelSettingsFail = arg.fail', { file, fail });
+	await asRelease(page, 'installed');
+}
+const ownSettings = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as { updates: string; backupPath: string | null }, SETTINGS_KEY);
+
+test('the first start with Keel’s settings file writes it from the stored settings', async ({ page }) => {
+	await restartWith(page, { updates: 'ask', backupPath: BACKUP }, null);
+	await expect.poll(async () => (await fakeState(page)).keelSettings).toBe(JSON.stringify({ updates: 'ask', backupPath: BACKUP }));
+	const settings = await openSettings(page);
+	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
+	await expect(settings).toContainText(BACKUP);
+});
+
+test('Keel’s settings file wins over the stored settings (Keel changed it while the app was closed)', async ({ page }) => {
+	await restartWith(page, { updates: 'auto', backupPath: BACKUP }, JSON.stringify({ updates: 'ask', backupPath: null }));
+	const settings = await openSettings(page);
+	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
+	await expect(settings).not.toContainText(BACKUP);
+	// the app's own settings follow (the mirror)
+	expect(await ownSettings(page)).toMatchObject({ updates: 'ask', backupPath: null });
+
+	// a change here goes into the file, keeping what Keel wrote there
+	await onFake(page, 'fake.keelSettings = JSON.stringify({ ...JSON.parse(fake.keelSettings), fromKeel: 1 })');
+	await page.reload();
+	await (await openSettings(page)).getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Automatic' }).check();
+	await expect.poll(async () => JSON.parse((await fakeState(page)).keelSettings!)).toEqual({ updates: 'auto', backupPath: null, fromKeel: 1 });
+	expect(await ownSettings(page)).toMatchObject({ updates: 'auto' });
+});
+
+test('without Keel’s settings commands the app keeps its own settings', async ({ page }) => {
+	await restartWith(page, { updates: 'ask', backupPath: BACKUP }, null, true);
+	const settings = await openSettings(page);
+	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
+	await expect(settings).toContainText(BACKUP);
 });

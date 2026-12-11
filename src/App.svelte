@@ -13,6 +13,7 @@
 	import { formatDay } from './lib/display';
 	import TransactionsView from './lib/TransactionsView.svelte';
 	import { settings } from './lib/settings.svelte';
+	import { keelSettings } from './lib/keel-settings';
 	import { updates } from './lib/updates.svelte';
 	import { Workspace, type ImportCandidate } from './lib/workspace.svelte';
 
@@ -45,9 +46,11 @@
 	// end-to-end tests drive the sync through this (dev builds only; removed from production builds)
 	if (import.meta.env.DEV || import.meta.env.VITE_E2E) Object.assign(window, { __cashguardTest: { workspace, SyncManager, syncFormat, syncNames, notices, sync } });
 	let loadError = $state<string | null>(null);
+	// Keel's settings (Updates, backup file) first: the workspace and the updates read them at their start
+	const keelSettingsLoaded = keelSettings.load();
 	$effect(() => {
-		const stop = workspace
-			.start()
+		const stop = keelSettingsLoaded
+			.then(() => workspace.start())
 			.then(async (stopWorkspace) => {
 				// syncing starts once the data is loaded (the desktop's Rust side failing shows in
 				// `sync.problem`; a phone's or browser's start still throws if its storage fails)
@@ -70,7 +73,7 @@
 	// the installed web app: its service worker, and new versions (see updates.svelte.ts)
 	$effect(() => {
 		// ("Update" restarts the desktop app without its close handler: the backup is written first)
-		const stop = updates.start(() => workspace.settled().then(() => workspace.flushBackup()));
+		const stop = keelSettingsLoaded.then(() => updates.start(() => workspace.settled().then(() => workspace.flushBackup())));
 		return () => void stop.then((f) => f());
 	});
 	/** "New version available" was closed (until the next start) */
@@ -259,7 +262,7 @@
 		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
 	{/if}
 	<!-- (not while Settings is open: it has its own Update button, and the notice would show in it) -->
-	{#if updates.available && !updates.manual && settings.updates === 'ask' && !updateDismissed && !settingsOpen}
+	{#if updates.available && !updates.manual && keelSettings.updates === 'ask' && !updateDismissed && !settingsOpen}
 		<NoticeMessage ondismiss={() => (updateDismissed = true)}>
 			New version available.
 			{#snippet actions()}
