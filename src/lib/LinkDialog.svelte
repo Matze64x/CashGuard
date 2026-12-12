@@ -85,9 +85,10 @@
 
 	async function add(t: Transaction | undefined) {
 		if (!t) return;
-		await change(`Link “${t.description || 'transaction'}”`, (d, now) => linkTransactions(d, id, t.id, now));
+		// (cleared at once: what's typed while it saves is the next search)
 		query = '';
 		active = 0;
+		await change(`Link “${t.description || 'transaction'}”`, (d, now) => linkTransactions(d, id, t.id, now));
 	}
 
 	async function remove(t: Transaction) {
