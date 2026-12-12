@@ -14,6 +14,7 @@
 	import TransactionsView from './lib/TransactionsView.svelte';
 	import { settings } from './lib/settings.svelte';
 	import { keelSettings } from './lib/keel-settings';
+	import { describeChanges } from './keel-module';
 	import { updates } from './lib/updates.svelte';
 	import { Workspace, type ImportCandidate } from './lib/workspace.svelte';
 
@@ -28,18 +29,7 @@
 
 	/** What a sync brought in, e.g. "Synced with Desktop. Transactions: 3 added, 1 changed." */
 	function reportSync(report: SyncReport<ChangeSummary>) {
-		const kinds = [
-			['transactions', 'Transactions'],
-			['categories', 'Categories'],
-			['accounts', 'Accounts'],
-			['recurring', 'Recurring transactions'],
-		] as const;
-		const lines = kinds.flatMap(([kind, label]) => {
-			const c = report.changes[kind];
-			const counts = [c.added && `${c.added} added`, c.changed && `${c.changed} changed`, c.deleted && `${c.deleted} removed`].filter(Boolean);
-			return counts.length ? [`${label}: ${counts.join(', ')}.`] : [];
-		});
-		notices.info(`Synced with ${report.peer.name}. ${lines.join(' ')}`);
+		notices.info(`Synced with ${report.peer.name}. ${describeChanges(report.changes)}`);
 	}
 	const sync = startSync(workspace, reportSync);
 

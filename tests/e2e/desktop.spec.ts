@@ -5,7 +5,8 @@
  * requests like the user would. Matches @tauri-apps/api 2.x's IPC (invoke, transformCallback,
  * plugin:event|listen, plugin:dialog|open/save/message, plugin:path|resolve_directory/join,
  * plugin:window|destroy), Keel's updater commands (updater_status, _check, _download,
- * _install_on_exit, _install, _open_page) and Keel's settings file (keel_settings_read, _write).
+ * _install_on_exit, _install, _open_page), Keel's settings file (keel_settings_read, _write) and
+ * the crate's file store for the data (workspace_open, _read, _commit; off unless `fileStore`).
  */
 import { expect, test, type Page } from '@playwright/test';
 import { fileAction, importBanner, openSettings } from './app';
@@ -37,6 +38,10 @@ interface Fake {
 	keelSettings: string | null;
 	/** keel_settings_read/_write reject (as a fake that doesn't know them) */
 	keelSettingsFail: boolean;
+	/** The crate's file store (keys → JSON text; null: none yet); off: no store commands (IndexedDB) */
+	fileStore: boolean;
+	store: Record<string, string> | null;
+	revisions: Record<string, number>;
 	fire(event: string): void;
 	save(): void;
 }
@@ -62,6 +67,9 @@ async function installFakeTauri(page: Page) {
 				log: [] as string[],
 				keelSettings: null as string | null,
 				keelSettingsFail: false,
+				fileStore: false,
+				store: null as Record<string, string> | null,
+				revisions: {} as Record<string, number>,
 				...(stored ? JSON.parse(stored) : {}),
 				fire: (event: string) => listeners.forEach((name, id) => name === event && callbacks[id]?.({ event, id, payload: null })),
 				save: () => sessionStorage.setItem('fake', JSON.stringify(fake)),
@@ -96,6 +104,38 @@ async function installFakeTauri(page: Page) {
 					fake.save();
 				},
 				data_location: () => ['/home/me/CashGuard-data', true],
+				// (the crate's desktop::store, as in Keel's workspace-desktop.spec.ts: ops in order, the revision check)
+				workspace_open: () => {
+					if (!fake.fileStore) throw 'unknown command workspace_open';
+					return { fresh: fake.store === null };
+				},
+				workspace_read: ({ keys, prefixes }) => {
+					const s = fake.store ?? {};
+					return {
+						values: Object.fromEntries((keys as string[]).filter((k) => k in s).map((k) => [k, s[k]])),
+						ranges: Object.fromEntries((prefixes as string[]).map((p) => [p, Object.entries(s).filter(([k]) => k.startsWith(p))])),
+					};
+				},
+				workspace_commit: ({ check, ops }) => {
+					const s = { ...(fake.store ?? {}) };
+					const r = { ...fake.revisions };
+					const { key, revision } = check as { key: string; revision: number };
+					if ((r[key] ?? 0) !== revision) throw 'keel:stale';
+					for (const op of ops as ({ put: string; value: string; revision?: number } | { delete: string } | { deletePrefix: string })[]) {
+						if ('put' in op) {
+							s[op.put] = op.value;
+							if (op.revision === undefined) delete r[op.put];
+							else r[op.put] = op.revision;
+						} else if ('delete' in op) {
+							delete s[op.delete];
+							delete r[op.delete];
+						} else for (const k of Object.keys(s)) if (k.startsWith(op.deletePrefix)) (delete s[k], delete r[k]);
+					}
+					fake.store = s;
+					fake.revisions = r;
+					fake.save();
+					return null;
+				},
 				keel_settings_read: () => {
 					if (fake.keelSettingsFail) throw 'unknown command keel_settings_read';
 					return fake.keelSettings;
@@ -436,4 +476,44 @@ test('without Keel’s settings commands the app keeps its own settings', async 
 	const settings = await openSettings(page);
 	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
 	await expect(settings).toContainText(BACKUP);
+});
+
+/** Runs `body` on IndexedDB's keyval store (where the browser and older desktop versions keep the data) */
+function inKeyval<T>(page: Page, body: string, arg: unknown = null): Promise<T> {
+	return page.evaluate(
+		async ({ body, arg }) => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const request = indexedDB.open('keyval-store');
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+			const transaction = db.transaction('keyval', 'readwrite');
+			const request = (new Function('store', 'arg', body) as (store: IDBObjectStore, arg: unknown) => IDBRequest | undefined)(transaction.objectStore('keyval'), arg);
+			await new Promise((resolve) => (transaction.oncomplete = resolve));
+			db.close();
+			return request?.result as T;
+		},
+		{ body, arg },
+	);
+}
+
+test('the data moves from the browser storage into files once, with the sync bases, and stays there', async ({ page }) => {
+	await importFile(page);
+	await inKeyval(page, `store.put(arg, 'cashguard-base-v1:peer-a');`, { text: FIXTURE, hash: 'h', previous: null });
+	await onFake(page, 'fake.fileStore = true');
+	await page.reload();
+	await expect(page.getByText('46 transactions')).toBeVisible();
+	const moved = (await fakeState(page)).store!;
+	expect(Object.keys(moved)).toEqual(expect.arrayContaining(['cashguard-workspace-v2', 'cashguard-base-v1:peer-a']));
+	expect(await inKeyval<string[]>(page, `return store.getAllKeys();`)).toContain('cashguard-workspace-v2:moved-to-files');
+
+	// a change goes into the files only: the browser storage was left as it was
+	await addTransaction(page, 'In the files');
+	await expect.poll(async () => Object.values((await fakeState(page)).store!).some((v) => v.includes('In the files'))).toBe(true);
+	await onFake(page, 'fake.fileStore = false');
+	await page.reload();
+	await expect(page.getByText('46 transactions')).toBeVisible();
+	await onFake(page, 'fake.fileStore = true');
+	await page.reload();
+	await expect(page.getByText('47 transactions')).toBeVisible();
 });

@@ -1,4 +1,5 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { keelModule } from 'keel/module/vite';
 import { appVersion, pwaOptions } from 'keel/updates/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
@@ -18,6 +19,8 @@ export default defineConfig({
 		// keel-test-e2e: Docker has no git; + _SUFFIX: a second build for the update tests);
 		// also keeps Keel out of the dev server's pre-bundling
 		appVersion('CASHGUARD'),
+		// keel-module.js (CashGuard's format, merge and names, for Keel's desktop app; see src/keel-module.ts)
+		keelModule('src/keel-module.ts'),
 		// installable web app that works offline, with Keel's service worker setup (src/sw/sw.ts; none
 		// in the desktop app, which ships its files itself; version.json is never precached),
 		// registered by `updates.svelte.ts`; a new version installs only as the update setting allows
