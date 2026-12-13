@@ -2616,7 +2616,7 @@ dependencies = [
 [[package]]
 name = "keel"
 version = "0.0.0"
-source = "git+https://github.com/Matze64x/Keel?rev=b7b08e61b98393872b3f69027e0ef93ea6e57295#b7b08e61b98393872b3f69027e0ef93ea6e57295"
+source = "git+https://github.com/Matze64x/Keel?rev=17bf5e9a6b7494b32afe58466872f3b450dd82bd#17bf5e9a6b7494b32afe58466872f3b450dd82bd"
 dependencies = [
  "getrandom 0.3.4",
  "if-addrs",
@@ -2624,6 +2624,7 @@ dependencies = [
  "mdns-sd",
  "qrcode",
  "rustls",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",
