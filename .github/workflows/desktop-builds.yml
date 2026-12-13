@@ -12,7 +12,7 @@ on:
 jobs:
   app:
     # (the same Keel commit as in package.json)
-    uses: Matze64x/Keel/.github/workflows/app-desktop-builds.yml@d381652e1eb7b68fc2caca83f050f639d21de972
+    uses: Matze64x/Keel/.github/workflows/app-desktop-builds.yml@84b011f8979a86e8aad93ed45f740575ec0751c8
     with:
       name: CashGuard
     permissions:
