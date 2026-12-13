@@ -73,13 +73,16 @@ test('opening Settings focuses no field', async ({ page }) => {
 	await page.getByRole('button', { name: 'Settings' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Settings' });
 	await expect(dialog).toBeFocused();
+	await dialog.getByRole('button', { name: 'Appearance', exact: true }).click();
 	await expect(dialog.getByLabel('Date format')).not.toBeFocused();
 });
 
 test('the date format setting applies to the list and the editor', async ({ page }) => {
 	await importFixture(page);
 	await page.keyboard.press(`${MOD}+,`);
-	await page.getByRole('dialog', { name: 'Settings' }).getByLabel('Date format').selectOption('YYYY-MM-DD');
+	const settings = page.getByRole('dialog', { name: 'Settings' });
+	await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
+	await settings.getByLabel('Date format').selectOption('YYYY-MM-DD');
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('option').first().locator('.date')).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
 

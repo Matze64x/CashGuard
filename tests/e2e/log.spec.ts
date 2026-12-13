@@ -29,7 +29,7 @@ test('"Copy log" copies the header and what happened, also from before a restart
 	await page.reload();
 	await waitForApp(page);
 
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'App');
 	await settings.getByRole('button', { name: 'Copy log' }).click();
 	// (a notice, shown over the open dialog)
 	await expect(page.getByRole('status').filter({ hasText: 'Log copied. Paste it into a message.' })).toBeVisible();
@@ -42,7 +42,7 @@ test('"Copy log" copies the header and what happened, also from before a restart
 
 test('Settings → App shows the third-party notices', async ({ page }) => {
 	await page.goto('/');
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'App');
 	await settings.getByRole('button', { name: 'Open-source licenses' }).click();
 	const dialog = page.getByRole('dialog', { name: /licenses/i });
 	await expect(dialog).toContainText('Third-party software in CashGuard');

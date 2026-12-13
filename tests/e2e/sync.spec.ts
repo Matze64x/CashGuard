@@ -215,7 +215,7 @@ test('clearing the data on one device deletes nothing elsewhere: the next sync b
 	await phone.page.reload();
 	await pc.page.reload();
 	await expect(phone.page.getByText('46 transactions')).toBeVisible();
-	const settings = await openSettings(phone.page);
+	const settings = await openSettings(phone.page, 'Data');
 	await settings.getByRole('button', { name: 'Clear data…' }).click();
 	await phone.page.getByRole('dialog', { name: 'Clear data?' }).getByRole('button', { name: 'Clear data' }).click();
 	await expect(phone.page.getByText('No transactions yet')).toBeVisible();
@@ -268,13 +268,13 @@ test('a data set renamed in Settings keeps its name and passes it on at the next
 	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
 	await importFixture(pc.page);
 
-	const settings = await openSettings(pc.page);
+	const settings = await openSettings(pc.page, 'Data');
 	await settings.getByLabel('Data set').fill('Household');
 	await settings.getByRole('button', { name: 'Rename' }).click();
 	await expect.poll(async () => (await datasetOf(pc.page))?.name).toBe('Household');
 	await pc.page.keyboard.press('Escape');
 	await pc.page.reload();
-	await expect((await openSettings(pc.page)).getByLabel('Data set')).toHaveValue('Household');
+	await expect((await openSettings(pc.page, 'Data')).getByLabel('Data set')).toHaveValue('Household');
 	await pc.page.keyboard.press('Escape');
 
 	await connect(pc, phone);

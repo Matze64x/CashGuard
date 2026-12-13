@@ -12,6 +12,7 @@ test.skip(({ hasTouch }) => !hasTouch, 'a touch screen only');
 async function importFixture(page: Page) {
 	const chooser = page.waitForEvent('filechooser');
 	await page.getByRole('button', { name: 'Settings' }).tap();
+	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Data', exact: true }).tap();
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Import', exact: true }).tap();
 	await (await chooser).setFiles(FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).tap();
@@ -99,7 +100,8 @@ test('filtering, the due inbox, settings and devices are reachable by touch', as
 	await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Settings' }).tap();
-	await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'Devices' })).toBeVisible();
+	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Sync', exact: true }).tap();
+	await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'Sync' })).toBeVisible();
 	await page.getByRole('dialog').getByRole('button', { name: 'Done' }).tap();
 	// a tapped button doesn't stay lit up (phones keep it "hovered" until the next tap elsewhere)
 	const accent = await page.evaluate(() => {

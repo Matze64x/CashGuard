@@ -9,7 +9,7 @@
  * the crate's file store for the data (workspace_open, _read, _commit; off unless `fileStore`).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { fileAction, importBanner, openSettings } from './app';
+import { fileAction, importBanner, openSettings, switchSettings } from './app';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -215,6 +215,7 @@ async function importFile(page: Page) {
 async function chooseBackup(page: Page) {
 	await onFake(page, 'fake.dialogPath = arg', BACKUP);
 	await page.getByRole('button', { name: 'Settings' }).click();
+	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Data', exact: true }).click();
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Choose…' }).click();
 	await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText(BACKUP);
 	await page.keyboard.press('Escape');
@@ -243,7 +244,7 @@ test('import with a preview, and export where the user chooses', async ({ page }
 	await expect(page.getByRole('status')).toContainText('Exported.');
 	// the extension is added
 	expect(await transactionsIn(page, '/home/user/export.json')).toBe(47);
-	await expect((await openSettings(page)).getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+	await expect((await openSettings(page, 'Data')).getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 });
 
 test('a canceled dialog changes nothing', async ({ page }) => {
@@ -278,6 +279,7 @@ test('a new backup file is suggested in the documents folder; a chosen one where
 	await importFile(page);
 	await chooseBackup(page);
 	await page.getByRole('button', { name: 'Settings' }).click();
+	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Data', exact: true }).click();
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Change…' }).click();
 	await expect.poll(async () => (await fakeState(page)).suggested.length).toBe(2);
 	expect((await fakeState(page)).suggested).toEqual(['/home/user/Documents/cashguard-backup.json', BACKUP]);
@@ -321,6 +323,7 @@ test('clearing the data leaves the backup file as it was', async ({ page }) => {
 	await chooseBackup(page);
 	expect(await transactionsIn(page, BACKUP)).toBe(46);
 	await page.getByRole('button', { name: 'Settings' }).click();
+	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Data', exact: true }).click();
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Clear data…' }).click();
 	const confirm = page.getByRole('dialog', { name: 'Clear data?' });
 	await expect(confirm).toContainText('and so does the backup file');
@@ -342,6 +345,7 @@ test('the backup can be turned off', async ({ page }) => {
 	await chooseBackup(page);
 	await page.getByRole('button', { name: 'Settings' }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings' });
+	await settings.getByRole('button', { name: 'Data', exact: true }).click();
 	await settings.getByRole('button', { name: 'Turn off' }).click();
 	await expect(settings.getByRole('button', { name: 'Choose…' })).toBeVisible();
 	await page.keyboard.press('Escape');
@@ -352,7 +356,7 @@ test('the backup can be turned off', async ({ page }) => {
 });
 
 test('the settings say where the app keeps its data', async ({ page }) => {
-	await page.getByRole('button', { name: 'Settings' }).click();
+	await openSettings(page, 'Data');
 	await expect(page.getByRole('dialog')).toContainText('Data folder (portable)');
 	await expect(page.getByRole('dialog')).toContainText('/home/me/CashGuard-data');
 });
@@ -411,7 +415,7 @@ async function asRelease(page: Page, mode: string) {
 
 test('a portable copy checks only when asked, and Download opens the release page', async ({ page }) => {
 	await asRelease(page, 'portable');
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'App');
 	// no update setting: it never updates itself
 	await expect(settings.getByRole('radiogroup', { name: 'Updates' })).toHaveCount(0);
 	expect((await fakeState(page)).log).toEqual([]);
@@ -425,7 +429,7 @@ test('an installed copy: Update writes the backup first, then installs', async (
 	await asRelease(page, 'installed');
 	await importFile(page);
 	await chooseBackup(page);
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'App');
 	await settings.getByRole('radio', { name: 'Manual' }).check();
 	await settings.getByRole('button', { name: 'Done' }).click();
 	// (within the backup's 3 seconds)
@@ -450,15 +454,18 @@ const ownSettings = (page: Page) => page.evaluate((key) => JSON.parse(localStora
 test('the first start with Keel’s settings file writes it from the stored settings', async ({ page }) => {
 	await restartWith(page, { updates: 'ask', backupPath: BACKUP }, null);
 	await expect.poll(async () => (await fakeState(page)).keelSettings).toBe(JSON.stringify({ updates: 'ask', backupPath: BACKUP }));
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'App');
 	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
+	await switchSettings(settings, 'Data');
 	await expect(settings).toContainText(BACKUP);
 });
 
 test('Keel’s settings file wins over the stored settings (Keel changed it while the app was closed)', async ({ page }) => {
 	await restartWith(page, { updates: 'auto', backupPath: BACKUP }, JSON.stringify({ updates: 'ask', backupPath: null }));
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'App');
 	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
+	await switchSettings(settings, 'Data');
+	await expect(settings.getByRole('region', { name: 'Data' })).toBeVisible();
 	await expect(settings).not.toContainText(BACKUP);
 	// the app's own settings follow (the mirror)
 	expect(await ownSettings(page)).toMatchObject({ updates: 'ask', backupPath: null });
@@ -466,15 +473,16 @@ test('Keel’s settings file wins over the stored settings (Keel changed it whil
 	// a change here goes into the file, keeping what Keel wrote there
 	await onFake(page, 'fake.keelSettings = JSON.stringify({ ...JSON.parse(fake.keelSettings), fromKeel: 1 })');
 	await page.reload();
-	await (await openSettings(page)).getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Automatic' }).check();
+	await (await openSettings(page, 'App')).getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Automatic' }).check();
 	await expect.poll(async () => JSON.parse((await fakeState(page)).keelSettings!)).toEqual({ updates: 'auto', backupPath: null, fromKeel: 1 });
 	expect(await ownSettings(page)).toMatchObject({ updates: 'auto' });
 });
 
 test('without Keel’s settings commands the app keeps its own settings', async ({ page }) => {
 	await restartWith(page, { updates: 'ask', backupPath: BACKUP }, null, true);
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'App');
 	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
+	await switchSettings(settings, 'Data');
 	await expect(settings).toContainText(BACKUP);
 });
 

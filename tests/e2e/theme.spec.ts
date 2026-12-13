@@ -15,14 +15,14 @@ test.describe('in the system’s dark mode', () => {
 		expect(await theme(page)).toBe('dark');
 		expect(await background(page)).toBe(BLACK);
 		await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', /^#000(000)?$/);
-		const settings = await openSettings(page);
+		const settings = await openSettings(page, 'Appearance');
 		await expect(settings.getByRole('radio', { name: 'Automatic' })).toBeChecked();
 	});
 
 	test('Light overrides the system, also after a reload; Automatic follows it again', async ({ page }) => {
 		await page.goto('/');
 		await waitForApp(page);
-		let settings = await openSettings(page);
+		let settings = await openSettings(page, 'Appearance');
 		await settings.getByRole('radiogroup', { name: 'Theme' }).getByText('Light').click();
 		await expect.poll(() => theme(page)).toBe('light');
 		expect(await background(page)).toBe(LIGHT);
@@ -30,7 +30,7 @@ test.describe('in the system’s dark mode', () => {
 		await waitForApp(page);
 		expect(await theme(page)).toBe('light');
 		expect(await background(page)).toBe(LIGHT);
-		settings = await openSettings(page);
+		settings = await openSettings(page, 'Appearance');
 		await expect(settings.getByRole('radio', { name: 'Light' })).toBeChecked();
 		await settings.getByRole('radiogroup', { name: 'Theme' }).getByText('Automatic').click();
 		await expect.poll(() => theme(page)).toBe('dark');
@@ -42,7 +42,7 @@ test('Dark overrides the system’s light mode', async ({ page }) => {
 	await page.goto('/');
 	await waitForApp(page);
 	expect(await theme(page)).toBe('light');
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'Appearance');
 	await settings.getByRole('radiogroup', { name: 'Theme' }).getByText('Dark').click();
 	await expect.poll(() => theme(page)).toBe('dark');
 	expect(await background(page)).toBe(BLACK);

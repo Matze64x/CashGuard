@@ -108,11 +108,13 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		const dialog = page.getByRole('dialog', { name: 'Settings' });
 		await expect(syncState).toHaveText('Sync off');
 		await page.getByRole('button', { name: 'Settings' }).click();
+		await dialog.getByRole('button', { name: 'Sync', exact: true }).click();
 		await expect(dialog.getByRole('button', { name: 'Pair with a PC' })).toBeDisabled();
 		await dialog.getByRole('button', { name: 'Done' }).click();
 		await syncSwitch.check();
 		await expect(syncState).toHaveText('Not paired');
 		await page.getByRole('button', { name: 'Settings' }).click();
+		await dialog.getByRole('button', { name: 'Sync', exact: true }).click();
 		await expect(dialog).toContainText('No PCs paired.');
 		await dialog.getByText('Enter the code instead').click();
 		await dialog.getByLabel('Pairing code').fill(code);

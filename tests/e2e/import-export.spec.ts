@@ -185,7 +185,7 @@ test('clear data: asks first, deletes everything here, with no undo; not while s
 	await expect(page.getByText('46 transactions')).toBeVisible();
 
 	// canceled: nothing happens
-	let settings = await openSettings(page);
+	let settings = await openSettings(page, 'Data');
 	await settings.getByRole('button', { name: 'Clear data…' }).click();
 	const confirm = page.getByRole('dialog', { name: 'Clear data?' });
 	await confirm.getByRole('button', { name: 'Cancel' }).click();
@@ -231,7 +231,7 @@ test("data from a newer version: update the app, clearing isn't offered", async 
 	await page.reload();
 	await expect(page.getByRole('alert')).toContainText('newer version of CashGuard');
 	await expect(page.getByRole('alert')).not.toContainText('clear it');
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'Data');
 	await expect(settings.getByRole('button', { name: 'Clear data…' })).toBeDisabled();
 });
 
@@ -243,7 +243,7 @@ test('stored data the app can no longer read (the format before links) can be cl
 	await expect(page.getByRole('alert')).toContainText("Your data can't be loaded");
 	await expect(page.getByRole('alert')).toContainText('To start over, clear it in Settings.');
 
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'Data');
 	await expect(settings.getByRole('button', { name: 'Import' })).toBeDisabled();
 	await settings.getByRole('button', { name: 'Clear data…' }).click();
 	// (the app restarts on the cleared data: wait for that, so the checks don't have to cover it)

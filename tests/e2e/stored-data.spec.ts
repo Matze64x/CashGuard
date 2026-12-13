@@ -80,7 +80,7 @@ test('stored data loads: the working copy, its file name, undo import, the revis
 
 test('clearing deletes CashGuard’s data and bases, and nothing of other apps', async ({ page }) => {
 	await seed(page);
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'Data');
 	await settings.getByRole('button', { name: 'Clear data…' }).click();
 	await page.getByRole('dialog', { name: 'Clear data?' }).getByRole('button', { name: 'Clear data' }).click();
 	await expect(page.getByText('No transactions yet')).toBeVisible();
@@ -101,7 +101,10 @@ test('a phone’s stored sync loads: its device, its pairings and when each devi
 	});
 	await page.evaluate((pcId) => localStorage.setItem('cashguard-last-synced-v1', JSON.stringify({ [pcId]: Date.UTC(2026, 10, 2, 12) })), pcId);
 	await page.reload();
-	const settings = await openSettings(page);
+	const settings = await openSettings(page, 'Sync');
 	await expect(settings.getByRole('listitem').filter({ hasText: 'Living room PC' })).toContainText('synced on 02.11.2026');
 	await expect(settings.getByLabel('Name', { exact: true })).toHaveValue('Seeded phone');
+	// (stored before a pairing kept several addresses: its one address is the first)
+	await settings.getByRole('listitem').filter({ hasText: 'Living room PC' }).getByRole('button', { name: 'Details' }).click();
+	await expect(settings.getByRole('group', { name: 'Details of Living room PC' }).getByLabel('Address 1')).toHaveValue('192.168.1.20');
 });

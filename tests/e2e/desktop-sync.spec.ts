@@ -107,10 +107,12 @@ async function turnOn(page: Page) {
 	await expect.poll(async () => (await fake(page)).calls).toContain('enabled true');
 }
 
-/** Opens Settings, which has the Devices section */
+/** Opens Settings → Sync (the devices) */
 async function openDevices(page: Page) {
 	await page.getByRole('button', { name: 'Settings' }).click();
-	return page.getByRole('dialog', { name: 'Settings' });
+	const dialog = page.getByRole('dialog', { name: 'Settings' });
+	await dialog.getByRole('button', { name: 'Sync', exact: true }).click();
+	return dialog;
 }
 
 const fake = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as never as { fake: Fake }).fake)) as Fake);

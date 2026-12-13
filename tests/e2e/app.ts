@@ -1,5 +1,5 @@
 /** Helpers shared by the end-to-end tests. */
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Waits until the data is loaded: only then do shortcuts and the file actions work */
 export async function waitForApp(page: Page) {
@@ -7,17 +7,26 @@ export async function waitForApp(page: Page) {
 	await expect(page.getByRole('listbox', { name: 'Transactions' })).toBeAttached();
 }
 
-/** Opens the settings */
-export async function openSettings(page: Page) {
+export type SettingsPane = 'Appearance' | 'Sync' | 'Data' | 'App';
+
+/** Opens the settings, and in them a section's pane (Settings is a menu of them) */
+export async function openSettings(page: Page, section?: SettingsPane) {
 	await page.getByRole('button', { name: 'Settings' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Settings' });
 	await expect(dialog).toBeVisible();
+	if (section) await dialog.getByRole('button', { name: section, exact: true }).click();
 	return dialog;
+}
+
+/** In the open settings, goes back to their menu and opens another section */
+export async function switchSettings(dialog: Locator, section: SettingsPane) {
+	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
+	await dialog.getByRole('button', { name: section, exact: true }).click();
 }
 
 /** Clicks one of the file actions, which are in the settings (the dialog closes) */
 export async function fileAction(page: Page, name: 'Import' | 'Export') {
-	const dialog = await openSettings(page);
+	const dialog = await openSettings(page, 'Data');
 	await dialog.getByRole('button', { name, exact: true }).click();
 }
 
