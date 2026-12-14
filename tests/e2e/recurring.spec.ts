@@ -1,5 +1,6 @@
 /** Recurring transactions: entering the due ones in the inbox, and managing the templates. */
 import { expect, test, type Page } from '@playwright/test';
+import { makeProfile } from 'keel/test/playwright';
 import { waitForApp } from './app';
 import { fileURLToPath } from 'node:url';
 
@@ -11,6 +12,7 @@ let MOD = 'Control';
 test.beforeEach(async ({ page }) => {
 	await page.clock.setFixedTime(new Date('2026-12-02T12:00:00'));
 	await page.goto('/');
+	await makeProfile(page);
 	MOD = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'));
 	// (shortcuts work once the data is loaded)
 	await waitForApp(page);

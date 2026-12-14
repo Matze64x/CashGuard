@@ -5,6 +5,7 @@
  * command and `sync-message` events.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { makeProfile } from 'keel/test/playwright';
 import { fileAction } from './app';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -150,6 +151,7 @@ class Phone {
 test.beforeEach(async ({ page }) => {
 	await installFakeTauri(page);
 	await page.goto('/');
+	await makeProfile(page);
 });
 
 async function importFixture(page: Page) {

@@ -44,3 +44,21 @@ export const importBanner = (page: Page) => page.locator('.notices .notice').fil
 export async function undoImport(page: Page) {
 	await importBanner(page).getByRole('button', { name: 'Undo import' }).click();
 }
+
+/**
+ * Deletes the shown profile, the only one, in Settings → Data (Keel's profiles: it's deleted on every
+ * device it syncs with and an empty one starts; Clear data is only for data that can't be read)
+ */
+export async function deleteOnlyProfile(page: Page) {
+	const settings = await openSettings(page, 'Data');
+	await settings.getByRole('button', { name: 'Delete…' }).click();
+	const confirm = page.getByRole('dialog', { name: /^Delete / });
+	await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(confirm).toBeHidden();
+	return settings;
+}
+
+/** The app without a profile (a new install, or every profile deleted): it asks for one instead of its views */
+export async function expectNoProfile(page: Page) {
+	await expect(page.getByRole('region', { name: 'New profile' })).toBeVisible();
+}

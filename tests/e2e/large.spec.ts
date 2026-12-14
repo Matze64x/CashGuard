@@ -1,5 +1,6 @@
 /** A large file (years of data): the list only renders rows near the screen and still behaves like a whole list. */
 import { expect, test } from '@playwright/test';
+import { makeProfile } from 'keel/test/playwright';
 import { waitForApp } from './app';
 import { writeFileSync } from 'node:fs';
 import { FORMAT_VERSION } from '../../src/core/format';
@@ -29,6 +30,7 @@ test('a long list: only rows near the screen exist, and keys reach both ends', a
 	writeFileSync(file, JSON.stringify({ Version: FORMAT_VERSION, Categories: [], Accounts: [], Recurring: [], Transactions: transactions }, null, 4));
 
 	await page.goto('/');
+	await makeProfile(page);
 	const MOD = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'));
 	// (shortcuts work once the data is loaded)
 	await waitForApp(page);

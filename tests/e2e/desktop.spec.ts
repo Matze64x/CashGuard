@@ -9,7 +9,8 @@
  * the crate's file store for the data (workspace_open, _read, _commit; off unless `fileStore`).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { fileAction, importBanner, openSettings, switchSettings } from './app';
+import { makeProfile } from 'keel/test/playwright';
+import { expectNoProfile, fileAction, importBanner, openSettings, switchSettings } from './app';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -232,6 +233,7 @@ async function addTransaction(page: Page, description: string) {
 test.beforeEach(async ({ page }) => {
 	await installFakeTauri(page);
 	await page.goto('/');
+	await makeProfile(page);
 });
 
 test('import with a preview, and export where the user chooses', async ({ page }) => {
@@ -316,26 +318,27 @@ test('changes made before restarting are backed up after the restart', async ({ 
 	await expect.poll(() => transactionsIn(page, BACKUP), { timeout: 8000 }).toBe(47);
 });
 
-test('clearing the data leaves the backup file as it was', async ({ page }) => {
+test('deleting the only profile leaves the backup file as it was', async ({ page }) => {
 	// (waits on purpose: the backup is written seconds after a change)
 	test.slow();
 	await importFile(page);
 	await chooseBackup(page);
 	expect(await transactionsIn(page, BACKUP)).toBe(46);
-	await page.getByRole('button', { name: 'Settings' }).click();
-	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Data', exact: true }).click();
-	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Clear data…' }).click();
-	const confirm = page.getByRole('dialog', { name: 'Clear data?' });
-	await expect(confirm).toContainText('and so does the backup file');
-	await confirm.getByRole('button', { name: 'Clear data' }).click();
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	const settings = await openSettings(page, 'Data');
+	await settings.getByRole('button', { name: 'Delete…' }).click();
+	const confirm = page.getByRole('dialog', { name: /^Delete / });
+	await expect(confirm).toContainText('Its backup file stays');
+	await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+	await page.keyboard.press('Escape');
+	await expectNoProfile(page);
 	// not even after a while, on closing, or after a restart
 	await page.waitForTimeout(3500);
 	await page.reload();
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	await expectNoProfile(page);
 	await page.waitForTimeout(3500);
 	expect(await transactionsIn(page, BACKUP)).toBe(46);
-	// the next change is backed up as usual
+	// the next change (in a new profile) is backed up as usual
+	await makeProfile(page);
 	await addTransaction(page, 'Starting over');
 	await expect.poll(() => transactionsIn(page, BACKUP), { timeout: 8000 }).toBe(1);
 });

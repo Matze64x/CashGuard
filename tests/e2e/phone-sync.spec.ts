@@ -8,6 +8,7 @@
  * the desktop app).
  */
 import { expect, test } from '@playwright/test';
+import { expectNoProfile } from './app';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -101,7 +102,8 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		const code = await pc.code;
 
 		await page.goto('/');
-		await expect(page.getByText('No transactions yet')).toBeVisible();
+		// (a new phone has no profile until the PC's arrive)
+		await expectNoProfile(page);
 		// networking is off at every start
 		const syncSwitch = page.getByRole('switch', { name: 'Sync' });
 		const syncState = page.locator('header .sync');

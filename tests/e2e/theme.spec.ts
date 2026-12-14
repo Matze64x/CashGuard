@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { makeProfile } from 'keel/test/playwright';
 import { openSettings, waitForApp } from './app';
 
 const theme = (page: Page) => page.evaluate(() => document.documentElement.dataset['theme']);
@@ -11,6 +12,7 @@ test.describe('in the system’s dark mode', () => {
 
 	test('Automatic (the default) uses the dark colors', async ({ page }) => {
 		await page.goto('/');
+		await makeProfile(page);
 		await waitForApp(page);
 		expect(await theme(page)).toBe('dark');
 		expect(await background(page)).toBe(BLACK);
@@ -21,6 +23,7 @@ test.describe('in the system’s dark mode', () => {
 
 	test('Light overrides the system, also after a reload; Automatic follows it again', async ({ page }) => {
 		await page.goto('/');
+		await makeProfile(page);
 		await waitForApp(page);
 		let settings = await openSettings(page, 'Appearance');
 		await settings.getByRole('radiogroup', { name: 'Theme' }).getByText('Light').click();
@@ -40,6 +43,7 @@ test.describe('in the system’s dark mode', () => {
 test('Dark overrides the system’s light mode', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'light' });
 	await page.goto('/');
+	await makeProfile(page);
 	await waitForApp(page);
 	expect(await theme(page)).toBe('light');
 	const settings = await openSettings(page, 'Appearance');

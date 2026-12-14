@@ -9,7 +9,7 @@
 	import ImportDialog from './lib/ImportDialog.svelte';
 	import { SyncManager, SyncSwitch, type SyncReport } from 'keel/sync';
 	import { startSync, syncNames } from './lib/sync';
-	import { SettingsDialog } from 'keel/settings';
+	import { NoProfile, SettingsDialog } from 'keel/settings';
 	import { formatDay } from './lib/display';
 	import TransactionsView from './lib/TransactionsView.svelte';
 	import { settings } from './lib/settings.svelte';
@@ -131,13 +131,13 @@
 		shortcuts.add([
 			// also in dialogs (outside text fields), so the help can show e.g. the editor's keys
 			{ keys: ['?'], description: 'Show the keyboard shortcuts', group: 'General', inDialog: true, when: () => !shortcuts.helpOpen, run: () => (shortcuts.helpOpen = true) },
-			{ keys: ['Mod+z'], description: 'Undo the last change', group: 'General', when: () => !busy, run: undo },
-			{ keys: ['Mod+Shift+z', 'Mod+y'], description: 'Redo', group: 'General', when: () => !busy, run: redo },
+			{ keys: ['Mod+z'], description: 'Undo the last change', group: 'General', when: () => !busy && workspace.hasProfile, run: undo },
+			{ keys: ['Mod+Shift+z', 'Mod+y'], description: 'Redo', group: 'General', when: () => !busy && workspace.hasProfile, run: redo },
 			{ keys: ['Mod+,'], description: 'Settings', group: 'General', inFields: true, run: () => (settingsOpen = true) },
-			{ keys: ['d'], description: 'Enter the due recurring transactions', group: 'General', when: () => !busy && dueCount > 0, run: () => (inboxOpen = true) },
+			{ keys: ['d'], description: 'Enter the due recurring transactions', group: 'General', when: () => !busy && workspace.hasProfile && dueCount > 0, run: () => (inboxOpen = true) },
 			...SECTIONS.map((s) => ({ keys: [s.keys], description: `Go to ${s.label.toLowerCase()}`, group: 'General', run: () => (section = s.id) })),
-			{ keys: ['Mod+o'], description: 'Import a file', group: 'File', inFields: true, when: () => !busy, run: importFile },
-			{ keys: ['Mod+s'], description: 'Export the file', group: 'File', inFields: true, when: () => !busy, run: exportFile },
+			{ keys: ['Mod+o'], description: 'Import a file', group: 'File', inFields: true, when: () => !busy && workspace.hasProfile, run: importFile },
+			{ keys: ['Mod+s'], description: 'Export the file', group: 'File', inFields: true, when: () => !busy && workspace.hasProfile, run: exportFile },
 		]),
 	);
 
@@ -223,6 +223,9 @@
 
 	{#if loadError}
 		<p class="notice error" role="alert">Your data can't be loaded: {loadError}{workspace.unreadable ? ' To start over, clear it in Settings.' : ''}</p>
+	{:else if workspace.ready && !workspace.hasProfile}
+		<!-- (data is always in a profile: a new install or one whose last profile was deleted makes one, or syncs) -->
+		<NoProfile {workspace} />
 	{:else if workspace.ready}
 		<!-- each view stays mounted (keeps its selection and search); only the shown one is active -->
 		<div hidden={section !== 'transactions'}>
@@ -289,13 +292,12 @@
 			exportFile();
 		}}
 		onclear={() => {
+			// (only for data that can't be read, which nothing was started on: start again, on the cleared data)
 			settingsOpen = false;
-			const failed = workspace.unreadable;
 			void run(async () => {
 				await workspace.clear();
-				// (nothing was started on data that couldn't be loaded: start again, on the cleared data)
-				if (failed) location.reload();
-				return 'Cleared the data on this device.';
+				location.reload();
+				return null;
 			});
 		}}
 		onclose={() => (settingsOpen = false)}

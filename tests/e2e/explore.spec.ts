@@ -1,5 +1,6 @@
 /** The Explore section: the timeline sets the shared period filter, by keyboard and mouse. */
 import { expect, test, type Page } from '@playwright/test';
+import { makeProfile } from 'keel/test/playwright';
 import { waitForApp } from './app';
 import { fileURLToPath } from 'node:url';
 
@@ -24,6 +25,7 @@ test.beforeEach(async ({ page }) => {
 	pageErrors = [];
 	page.on('pageerror', (error) => pageErrors.push(error));
 	await page.goto('/');
+	await makeProfile(page);
 	MOD = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'));
 	await importFixture(page);
 	await page.keyboard.press('g');

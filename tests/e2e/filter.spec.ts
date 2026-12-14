@@ -1,5 +1,6 @@
 /** The shared filter: chips, the filter dialog, and the list following it. */
 import { expect, test, type Page } from '@playwright/test';
+import { makeProfile } from 'keel/test/playwright';
 import { waitForApp } from './app';
 import { fileURLToPath } from 'node:url';
 
@@ -18,6 +19,7 @@ async function importFixture(page: Page) {
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/');
+	await makeProfile(page);
 	MOD = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'));
 	await importFixture(page);
 });

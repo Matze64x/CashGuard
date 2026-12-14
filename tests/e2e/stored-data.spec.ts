@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hashText } from './keel-sync';
-import { exportedName, openSettings, undoImport } from './app';
+import { deleteOnlyProfile, exportedName, openSettings, undoImport, expectNoProfile } from './app';
 
 const FIXTURE = readFileSync(fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url)), 'utf8');
 const BASE = { text: FIXTURE, hash: hashText(FIXTURE), previous: null };
@@ -36,7 +36,7 @@ function inStore<T>(page: Page, body: string, arg: unknown = null): Promise<T> {
 
 async function seed(page: Page) {
 	await page.goto('/');
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	await expectNoProfile(page);
 	await inStore(
 		page,
 		`store.put(arg.workspace, 'cashguard-workspace-v2');
@@ -78,22 +78,22 @@ test('stored data loads: the working copy, its file name, undo import, the revis
 	expect(JSON.parse(stored.current.working)).toMatchObject({ Transactions: [] });
 });
 
-test('clearing deletes CashGuard’s data and bases, and nothing of other apps', async ({ page }) => {
+test('deleting the only profile deletes CashGuard’s data and bases, and nothing of other apps', async ({ page }) => {
 	await seed(page);
-	const settings = await openSettings(page, 'Data');
-	await settings.getByRole('button', { name: 'Clear data…' }).click();
-	await page.getByRole('dialog', { name: 'Clear data?' }).getByRole('button', { name: 'Clear data' }).click();
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	await deleteOnlyProfile(page);
+	await page.keyboard.press('Escape');
+	await expectNoProfile(page);
 	const keys = await inStore<string[]>(page, `return store.getAllKeys();`);
 	expect(keys.filter((k) => k.startsWith('cashguard-base-v1'))).toEqual([]);
 	expect(keys).toContain('discipline-base-v1:peer-a');
 	expect(await inStore(page, `return store.get('discipline-base-v1:peer-a');`)).toEqual(OTHER_APP_BASE);
-	expect(await inStore<{ revision: number }>(page, `return store.get('cashguard-workspace-v2');`)).toMatchObject({ revision: 8, beforeImport: null });
+	// (no profile left: its data is gone, not emptied)
+	expect(await inStore(page, `return store.get('cashguard-workspace-v2');`)).toBeUndefined();
 });
 
 test('a phone’s stored sync loads: its device, its pairings and when each device last synced', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	await expectNoProfile(page);
 	const pcId = '00000000000000aa';
 	await inStore(page, `store.put(arg, 'cashguard-sync-v1');`, {
 		device: { id: '0123456789abcdef', name: 'Seeded phone' },

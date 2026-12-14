@@ -3,6 +3,7 @@
  * screen): taps only, no keyboard shortcuts.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { makeProfile } from 'keel/test/playwright';
 import { fileURLToPath } from 'node:url';
 
 const FIXTURE = fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url));
@@ -22,6 +23,7 @@ async function importFixture(page: Page) {
 test.beforeEach(async ({ page }) => {
 	await page.clock.setFixedTime(new Date('2026-12-02T12:00:00'));
 	await page.goto('/');
+	await makeProfile(page);
 	await importFixture(page);
 });
 

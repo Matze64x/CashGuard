@@ -4,10 +4,12 @@
  * test pins (`cashguard-log-v1`: on users' devices, never change it).
  */
 import { expect, test } from '@playwright/test';
+import { makeProfile } from 'keel/test/playwright';
 import { openSettings, waitForApp } from './app';
 
 test('"Copy log" copies the header and what happened, also from before a restart', async ({ page }, testInfo) => {
 	await page.goto('/');
+	await makeProfile(page);
 	await waitForApp(page);
 	// (keel/sync logs turning sync on)
 	await page.getByRole('switch', { name: 'Sync' }).click();

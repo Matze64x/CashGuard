@@ -1,6 +1,6 @@
 /** The build exactly as published on GitHub Pages (below /CashGuard/), see Keel's e2eConfig. */
 import { expect, test } from '@playwright/test';
-import { e2eUrls } from 'keel/test/playwright';
+import { e2eUrls, makeProfile } from 'keel/test/playwright';
 import { fileAction } from './app';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +14,7 @@ test('the installed app works offline, with its data', async ({ page, context })
 	await page.goto(PUBLISHED);
 	// the service worker takes over once it has cached the app
 	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+	await makeProfile(page);
 
 	const chooser = page.waitForEvent('filechooser');
 	await fileAction(page, 'Import');

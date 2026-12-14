@@ -4,7 +4,7 @@
  * would. One server per project; the tests here run one after the other (they switch it).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { e2eUrls } from 'keel/test/playwright';
+import { e2eUrls, makeProfile } from 'keel/test/playwright';
 import { openSettings, waitForApp } from './app';
 
 // (serial: they switch the server; slow: they wait for downloads and installs on purpose)
@@ -26,6 +26,7 @@ async function openPublished(page: Page) {
 	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
 	// (on the very first visit the page isn't controlled yet, and a new version would take over at once)
 	await page.reload();
+	await makeProfile(page);
 	await waitForApp(page);
 	expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
 	// (the app checks for a new version when it starts: let that be done before one is published)

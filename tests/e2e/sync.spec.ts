@@ -4,7 +4,8 @@
  * network. Uses the dev-only `__cashguardTest` hook (see `App.svelte`).
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { fileAction, openSettings } from './app';
+import { makeProfile } from 'keel/test/playwright';
+import { deleteOnlyProfile, fileAction, openSettings, expectNoProfile } from './app';
 import { fileURLToPath } from 'node:url';
 
 const FIXTURE = fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url));
@@ -18,7 +19,7 @@ interface Device {
 async function openDevice(context: BrowserContext, id: string, kind: 'pc' | 'phone'): Promise<Device> {
 	const page = await context.newPage();
 	await page.goto('/');
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	await expectNoProfile(page);
 	return { page, id, kind };
 }
 
@@ -114,8 +115,16 @@ const datasetOf = (page: Page) => page.evaluate(() => (window as never as { __ca
 const unrelated = (page: Page, peer: string) =>
 	page.evaluate((peer) => (window as never as { __managers: { unrelated: Record<string, { theirs: Dataset; mine: Dataset }> }[] }).__managers.at(-1)!.unrelated[peer] ?? null, peer);
 
-/** The user chose "Combine data sets" for that peer */
-const combine = (page: Page, peer: string) => page.evaluate((peer) => (window as never as { __managers: { combine(id: string): void }[] }).__managers.at(-1)!.combine(peer), peer);
+/** The profiles listed in Settings → Data (none while there's only one), then Settings closed */
+async function profileNames(page: Page): Promise<string[]> {
+	const settings = await openSettings(page, 'Data');
+	// (one evaluate on the list: Playwright's evaluateAll/allTextContents over several elements in
+	// the Settings dialog crashes Firefox's page)
+	const list = settings.getByRole('list', { name: 'Profiles' });
+	const names = (await list.count()) === 0 ? [] : await list.evaluate((ul) => [...ul.querySelectorAll('.name')].map((n) => n.textContent ?? ''));
+	await page.keyboard.press('Escape');
+	return names.sort();
+}
 
 /** Removes the data set from the stored workspace, as a version before data sets stored it */
 async function storeWithoutDataset(page: Page) {
@@ -138,31 +147,49 @@ async function storeWithoutDataset(page: Page) {
 	await page.reload();
 }
 
-test('two devices with data are combined only when asked, then sync additions, edits and deletions both ways, and keep their base across restarts', async ({ browser }) => {
+test('two devices with data that never synced keep both: each gets the other’s as a profile of its own', async ({ browser }) => {
+	const pcContext = await browser.newContext();
+	const phoneContext = await browser.newContext();
+	const pc = await openDevice(pcContext, 'pc-1', 'pc');
+	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
+	await makeProfile(pc.page, 'pc-1');
+	await importFixture(pc.page);
+	await makeProfile(phone.page, 'phone-1');
+	await addTransaction(phone.page, 'Bought on the phone');
+	await connect(pc, phone);
+
+	// nothing is merged: each shows its own, and lists the other's data as a second profile
+	await expect.poll(() => profileNames(pc.page)).toEqual(['pc-1', 'phone-1']);
+	await expect.poll(() => profileNames(phone.page)).toEqual(['pc-1', 'phone-1']);
+	await expect(pc.page.getByText('46 transactions')).toBeVisible();
+	await expect(phone.page.getByText('1 transaction', { exact: true })).toBeVisible();
+	// the phone shows the PC's data
+	const settings = await openSettings(phone.page, 'Data');
+	await settings.getByRole('list', { name: 'Profiles' }).getByRole('button', { name: 'Show pc-1' }).click();
+	await phone.page.keyboard.press('Escape');
+	await expect(phone.page.getByText('46 transactions')).toBeVisible();
+
+	await pcContext.close();
+	await phoneContext.close();
+});
+
+test('a new device takes the PC’s data, then they sync additions, edits and deletions both ways, and keep their base across restarts', async ({ browser }) => {
 	const pcContext = await browser.newContext();
 	const phoneContext = await browser.newContext();
 	const pc = await openDevice(pcContext, 'pc-1', 'pc');
 	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
 
+	// (the phone has no profile: it gets the PC's)
+	await makeProfile(pc.page);
 	await importFixture(pc.page);
-	await addTransaction(phone.page, 'Bought on the phone');
 	await connect(pc, phone);
-
-	// both have data and never synced: their data sets aren't related, nothing is merged
-	await expect.poll(() => unrelated(pc.page, 'phone-1')).toEqual({ theirs: { id: expect.any(String), name: 'phone-1', renamedAt: 0 }, mine: { id: expect.any(String), name: 'pc-1', renamedAt: 0 } });
-	await expect.poll(() => unrelated(phone.page, 'pc-1')).not.toBe(null);
-	await expect(pc.page.getByText('46 transactions')).toBeVisible();
-	await expect(phone.page.getByText('1 transaction', { exact: true })).toBeVisible();
-
-	// the user combines them (on the phone): both sides have everything and one data set
-	await combine(phone.page, 'pc-1');
-	await expect(pc.page.getByText('47 transactions')).toBeVisible();
-	await expect(phone.page.getByText('47 transactions')).toBeVisible();
+	await expect(phone.page.getByText('46 transactions')).toBeVisible();
 	await expect(phone.page.getByRole('status')).toContainText('Synced with pc-1');
-	await expect.poll(() => unrelated(pc.page, 'phone-1')).toBe(null);
-	const [pcSet, phoneSet] = [await datasetOf(pc.page), await datasetOf(phone.page)];
-	expect(pcSet).not.toBe(null);
-	expect(phoneSet!.id).toBe(pcSet!.id);
+	expect((await datasetOf(phone.page))!.id).toBe((await datasetOf(pc.page))!.id);
+
+	// an addition on the phone reaches the PC
+	await addTransaction(phone.page, 'Bought on the phone');
+	await expect(pc.page.getByText('47 transactions')).toBeVisible();
 
 	// an edit on the phone reaches the PC
 	await phone.page.getByRole('searchbox').fill('Bought on the phone');
@@ -202,27 +229,28 @@ test('two devices with data are combined only when asked, then sync additions, e
 	await phoneContext.close();
 });
 
-test('clearing the data on one device deletes nothing elsewhere: the next sync brings it back', async ({ browser }) => {
+test('deleting the only profile on one device deletes it everywhere: after the next sync neither has a profile', async ({ browser }) => {
 	const pcContext = await browser.newContext();
 	const phoneContext = await browser.newContext();
 	const pc = await openDevice(pcContext, 'pc-1', 'pc');
 	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
+	await makeProfile(pc.page);
 	await importFixture(pc.page);
 	await connect(pc, phone);
 	await expect(phone.page.getByText('46 transactions')).toBeVisible();
 
-	// apart (restarted), the phone clears its data; its base for the PC goes with it
+	// apart (restarted), the phone deletes its only profile
 	await phone.page.reload();
 	await pc.page.reload();
 	await expect(phone.page.getByText('46 transactions')).toBeVisible();
-	const settings = await openSettings(phone.page, 'Data');
-	await settings.getByRole('button', { name: 'Clear data…' }).click();
-	await phone.page.getByRole('dialog', { name: 'Clear data?' }).getByRole('button', { name: 'Clear data' }).click();
-	await expect(phone.page.getByText('No transactions yet')).toBeVisible();
+	await deleteOnlyProfile(phone.page);
+	await phone.page.keyboard.press('Escape');
+	await expectNoProfile(phone.page);
 
+	// connected again: the PC deletes it too (its only one: then it has none either), nothing comes back
 	await connect(pc, phone);
-	await expect(phone.page.getByText('46 transactions')).toBeVisible();
-	await expect(pc.page.getByText('46 transactions')).toBeVisible();
+	await expectNoProfile(pc.page);
+	await expectNoProfile(phone.page);
 
 	await pcContext.close();
 	await phoneContext.close();
@@ -233,6 +261,7 @@ test('devices that synced before data sets existed get one at their next sync, a
 	const phoneContext = await browser.newContext();
 	const pc = await openDevice(pcContext, 'pc-1', 'pc');
 	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
+	await makeProfile(pc.page);
 	await importFixture(pc.page);
 	await connect(pc, phone);
 	await expect(phone.page.getByText('46 transactions')).toBeVisible();
@@ -266,15 +295,16 @@ test('a data set renamed in Settings keeps its name and passes it on at the next
 	const phoneContext = await browser.newContext();
 	const pc = await openDevice(pcContext, 'pc-1', 'pc');
 	const phone = await openDevice(phoneContext, 'phone-1', 'phone');
+	await makeProfile(pc.page);
 	await importFixture(pc.page);
 
 	const settings = await openSettings(pc.page, 'Data');
-	await settings.getByLabel('Data set').fill('Household');
+	await settings.getByRole('textbox', { name: 'Profile', exact: true }).fill('Household');
 	await settings.getByRole('button', { name: 'Rename' }).click();
 	await expect.poll(async () => (await datasetOf(pc.page))?.name).toBe('Household');
 	await pc.page.keyboard.press('Escape');
 	await pc.page.reload();
-	await expect((await openSettings(pc.page, 'Data')).getByLabel('Data set')).toHaveValue('Household');
+	await expect((await openSettings(pc.page, 'Data')).getByRole('textbox', { name: 'Profile', exact: true })).toHaveValue('Household');
 	await pc.page.keyboard.press('Escape');
 
 	await connect(pc, phone);

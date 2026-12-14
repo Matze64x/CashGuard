@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { exportedName, fileAction, importBanner, openSettings, undoImport } from './app';
+import { makeProfile } from 'keel/test/playwright';
+import { deleteOnlyProfile, exportedName, fileAction, importBanner, openSettings, undoImport, expectNoProfile } from './app';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -22,6 +23,7 @@ function variant(path: string, edit: (doc: { Transactions: { ID: string; Descrip
 
 test('import, persist, export and undo', async ({ page }) => {
 	await page.goto('/');
+	await makeProfile(page);
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 
 	await importFile(page, FIXTURE);
@@ -62,6 +64,7 @@ test('import, persist, export and undo', async ({ page }) => {
 
 test('dismissing the import banner keeps the import, also after a reload', async ({ page }) => {
 	await page.goto('/');
+	await makeProfile(page);
 	await importFile(page, FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByText('46 transactions')).toBeVisible();
@@ -74,6 +77,7 @@ test('dismissing the import banner keeps the import, also after a reload', async
 
 test('a second import adds and updates, but never removes', async ({ page }, testInfo) => {
 	await page.goto('/');
+	await makeProfile(page);
 	await importFile(page, FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByText('46 transactions')).toBeVisible();
@@ -97,6 +101,7 @@ test('a second import adds and updates, but never removes', async ({ page }, tes
 
 test('an empty file changes nothing', async ({ page }, testInfo) => {
 	await page.goto('/');
+	await makeProfile(page);
 	await importFile(page, FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByText('46 transactions')).toBeVisible();
@@ -112,6 +117,7 @@ test('an empty file changes nothing', async ({ page }, testInfo) => {
 
 test('a file with nothing in common is flagged and canceling is suggested', async ({ page }, testInfo) => {
 	await page.goto('/');
+	await makeProfile(page);
 	await importFile(page, FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByText('46 transactions')).toBeVisible();
@@ -131,6 +137,7 @@ test('a broken file is reported with the location of the problem', async ({ page
 	const broken = testInfo.outputPath('broken.json');
 	writeFileSync(broken, fixtureText().replace('"Amount": "-9999.99"', '"Amount": "lots"'));
 	await page.goto('/');
+	await makeProfile(page);
 	await importFile(page, broken);
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText("can't be imported");
@@ -153,6 +160,7 @@ test('on touch devices, export uses the share sheet', async ({ page }) => {
 		});
 	});
 	await page.goto('/');
+	await makeProfile(page);
 	await importFile(page, FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
 	await fileAction(page, 'Export');
@@ -163,51 +171,53 @@ test('on touch devices, export uses the share sheet', async ({ page }) => {
 });
 
 test('if saving fails, nothing changes and the error is shown', async ({ page }) => {
-	await page.addInitScript(() => {
+	await page.goto('/');
+	await makeProfile(page);
+	await expect(page.getByText('No transactions yet')).toBeVisible();
+	// the disk is full from now on
+	await page.evaluate(() => {
 		IDBObjectStore.prototype.put = () => {
 			throw new DOMException('The disk is full', 'QuotaExceededError');
 		};
 	});
-	await page.goto('/');
 	await importFile(page, FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
-	// (syncing reports that it can't start too: storage is broken)
 	await expect(page.getByRole('alert').filter({ hasText: 'Something went wrong' })).toContainText('The disk is full');
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 	await expect(importBanner(page)).toBeHidden();
 });
 
-test('clear data: asks first, deletes everything here, with no undo; not while syncing', async ({ page }) => {
+test('deleting the only profile: asks first, deletes it with no undo, also while syncing, then asks for a new one; Clear data only for unreadable data', async ({ page }) => {
 	await page.goto('/');
+	await makeProfile(page);
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 	await importFile(page, FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByText('46 transactions')).toBeVisible();
 
 	// canceled: nothing happens
-	let settings = await openSettings(page, 'Data');
-	await settings.getByRole('button', { name: 'Clear data…' }).click();
-	const confirm = page.getByRole('dialog', { name: 'Clear data?' });
+	const settings = await openSettings(page, 'Data');
+	await expect(settings.getByRole('button', { name: 'Clear data…' })).toHaveCount(0);
+	await settings.getByRole('button', { name: 'Delete…' }).click();
+	const confirm = page.getByRole('dialog', { name: 'Delete “Mine”?' });
+	await expect(confirm).toContainText('Deletes it on this device and on every device it syncs with.');
 	await confirm.getByRole('button', { name: 'Cancel' }).click();
 	await expect(confirm).toBeHidden();
 	await expect(settings).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByText('46 transactions')).toBeVisible();
 
-	// not while sync is on
+	// (also while sync is on: it's deleted on every device anyway)
 	await page.getByRole('switch', { name: 'Sync' }).evaluate((s: HTMLInputElement) => s.click());
-	await expect(settings.getByRole('button', { name: 'Clear data…' })).toBeDisabled();
-	await expect(settings).toContainText('To clear the data, turn off sync first.');
-	await page.getByRole('switch', { name: 'Sync' }).evaluate((s: HTMLInputElement) => s.click());
-
-	await settings.getByRole('button', { name: 'Clear data…' }).click();
-	await confirm.getByRole('button', { name: 'Clear data' }).click();
-	await expect(settings).toBeHidden();
-	await expect(page.getByRole('status')).toContainText('Cleared the data on this device.');
-	await expect(page.getByText('No transactions yet')).toBeVisible();
-	// no undo, and it stays cleared after a restart
+	await deleteOnlyProfile(page);
+	await page.keyboard.press('Escape');
+	// (data is always in a profile: the app asks for a new one)
+	await expectNoProfile(page);
+	// no undo, and it stays deleted after a restart
 	await page.keyboard.press('Control+z');
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	await expectNoProfile(page);
 	await page.reload();
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	await expectNoProfile(page);
 });
 
 /** Stores a working copy directly, as if an earlier (or later) version of the app had saved it */
@@ -226,18 +236,18 @@ async function storeWorking(page: Page, working: string) {
 
 test("data from a newer version: update the app, clearing isn't offered", async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	await expectNoProfile(page);
 	await storeWorking(page, fixtureText().replace('"cgt_0.7.0"', '"cgt_9.0.0"'));
 	await page.reload();
 	await expect(page.getByRole('alert')).toContainText('newer version of CashGuard');
 	await expect(page.getByRole('alert')).not.toContainText('clear it');
 	const settings = await openSettings(page, 'Data');
-	await expect(settings.getByRole('button', { name: 'Clear data…' })).toBeDisabled();
+	await expect(settings.getByRole('button', { name: 'Clear data…' })).toHaveCount(0);
 });
 
 test('stored data the app can no longer read (the format before links) can be cleared to start over', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	await expectNoProfile(page);
 	await storeWorking(page, fixtureText().replace('"cgt_0.7.0"', '"cgt_0.6.0"'));
 	await page.reload();
 	await expect(page.getByRole('alert')).toContainText("Your data can't be loaded");
@@ -250,9 +260,11 @@ test('stored data the app can no longer read (the format before links) can be cl
 	const reloaded = page.waitForEvent('load');
 	await page.getByRole('dialog', { name: 'Clear data?' }).getByRole('button', { name: 'Clear data' }).click();
 	await reloaded;
-	await expect(page.getByText('No transactions yet')).toBeVisible();
+	// (no profile left: data is always in one, so the app asks for a new one)
+	await expectNoProfile(page);
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	// and it works again
+	await makeProfile(page);
 	await importFile(page, FIXTURE);
 	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByText('46 transactions')).toBeVisible();

@@ -3,6 +3,7 @@
  * controllable). Mouse use is covered implicitly by the other specs.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { makeProfile } from 'keel/test/playwright';
 import { waitForApp } from './app';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +32,7 @@ async function tabTo(page: Page, label: string) {
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/');
+	await makeProfile(page);
 	MOD = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'));
 	await expect(page.getByText('No transactions yet')).toBeVisible();
 	// (amounts are hidden at every start)
