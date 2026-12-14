@@ -33,6 +33,6 @@
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-dialog": "^2.8.4",
-    "keel": "github:Matze64x/Keel#3b1d096183f717b6e237df1da67f9bb26a0f8b14"
+    "keel": "github:Matze64x/Keel#e7378307a8669c03bcc125b286798e5db9806fa7"
   }
 }
