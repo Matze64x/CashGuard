@@ -167,7 +167,7 @@
 		fileInput.value = ''; // so choosing the same file again triggers a change too
 		if (file) {
 			void run(async () => {
-				candidate = workspace.planImport(file.name, await file.text());
+				candidate = await workspace.planImportFile(file.name, await file.text());
 				return null;
 			});
 		}

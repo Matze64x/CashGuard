@@ -64,6 +64,9 @@
 			<button onclick={onclose} autofocus>OK</button>
 		</div>
 	{:else}
+		{#if candidate.profile}
+			<p class="target">{candidate.profile.pid === null ? 'Into a new profile' : 'Into'} “{candidate.profile.name}”</p>
+		{/if}
 		{#each warnings as warning (warning)}
 			<p class="warning" role="alert">{warning}</p>
 		{/each}
@@ -104,6 +107,9 @@
 		max-height: 40vh;
 		overflow: auto;
 		font-size: 0.9rem;
+	}
+	.target {
+		font-weight: 600;
 	}
 	.error {
 		color: var(--negative);

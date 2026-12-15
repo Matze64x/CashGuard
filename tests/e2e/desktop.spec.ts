@@ -17,6 +17,9 @@ import { fileURLToPath } from 'node:url';
 const FIXTURE = readFileSync(fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url)), 'utf8');
 const FILE = '/home/user/Sync/cashguard.json';
 const BACKUP = '/home/user/Backups/cashguard-backup.json';
+/** The file a profile with a data set backs up to: the setting plus the start of the data set's id */
+const SHOWN_BACKUP = /\/home\/user\/Backups\/cashguard-backup( \([0-9a-f]{12}\))?\.json/;
+const BACKUP_FILE = /^\/home\/user\/Backups\/cashguard-backup \([0-9a-f]{12}\)\.json$/;
 
 interface Fake {
 	disk: Record<string, string>;
@@ -205,6 +208,21 @@ const transactionsIn = async (page: Page, path: string) => {
 	const text = (await fakeState(page)).disk[path];
 	return text === undefined ? null : (JSON.parse(text) as { Transactions: unknown[] }).Transactions.length;
 };
+/** The profiles' backup files (path: transaction count) */
+const backups = async (page: Page) => {
+	const disk = (await fakeState(page)).disk;
+	return Object.fromEntries(
+		Object.keys(disk)
+			.filter((path) => BACKUP_FILE.test(path))
+			.map((path) => [path, (JSON.parse(disk[path]!) as { Transactions: unknown[] }).Transactions.length]),
+	);
+};
+/** The transactions in the only profile's backup file (null: none written yet) */
+const backedUp = async (page: Page) => {
+	const counts = Object.values(await backups(page));
+	expect(counts.length).toBeLessThanOrEqual(1);
+	return counts[0] ?? null;
+};
 
 async function importFile(page: Page) {
 	await fileAction(page, 'Import');
@@ -218,7 +236,7 @@ async function chooseBackup(page: Page) {
 	await page.getByRole('button', { name: 'Settings' }).click();
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Data', exact: true }).click();
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Choose…' }).click();
-	await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText(BACKUP);
+	await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText(/cashguard-backup \([0-9a-f]{12}\)\.json/);
 	await page.keyboard.press('Escape');
 }
 
@@ -261,18 +279,18 @@ test('the backup file: written when chosen, after changes, and when the window c
 	await importFile(page);
 	await chooseBackup(page);
 	// written right away
-	expect(await transactionsIn(page, BACKUP)).toBe(46);
+	expect(await backedUp(page)).toBe(46);
 
 	// a few seconds after a change
 	await addTransaction(page, 'First');
-	expect(await transactionsIn(page, BACKUP)).toBe(46);
-	await expect.poll(() => transactionsIn(page, BACKUP), { timeout: 8000 }).toBe(47);
+	expect(await backedUp(page)).toBe(46);
+	await expect.poll(() => backedUp(page), { timeout: 8000 }).toBe(47);
 
 	// closing writes a pending backup at once, then closes the window
 	await addTransaction(page, 'Second');
 	await page.evaluate(() => (window as unknown as { fake: Fake }).fake.fire('tauri://close-requested'));
 	await expect.poll(async () => (await fakeState(page)).destroyed).toBe(true);
-	expect(await transactionsIn(page, BACKUP)).toBe(48);
+	expect(await backedUp(page)).toBe(48);
 	// the original file was only read
 	expect((await fakeState(page)).writes.filter((p) => p === FILE)).toEqual([]);
 });
@@ -305,7 +323,7 @@ test('a failing backup shows, and the next change tries again', async ({ page })
 	await onFake(page, 'fake.failWrites = false');
 	await addTransaction(page, 'Backed up again');
 	await expect(page.getByRole('alert')).toBeHidden({ timeout: 8000 });
-	expect(await transactionsIn(page, BACKUP)).toBe(49);
+	expect(await backedUp(page)).toBe(49);
 });
 
 test('changes made before restarting are backed up after the restart', async ({ page }) => {
@@ -315,7 +333,7 @@ test('changes made before restarting are backed up after the restart', async ({ 
 	await addTransaction(page, 'Typed, then the app was gone');
 	await onFake(page, 'fake.failWrites = false');
 	await page.reload();
-	await expect.poll(() => transactionsIn(page, BACKUP), { timeout: 8000 }).toBe(47);
+	await expect.poll(() => backedUp(page), { timeout: 8000 }).toBe(47);
 });
 
 test('deleting the only profile leaves the backup file as it was', async ({ page }) => {
@@ -323,7 +341,7 @@ test('deleting the only profile leaves the backup file as it was', async ({ page
 	test.slow();
 	await importFile(page);
 	await chooseBackup(page);
-	expect(await transactionsIn(page, BACKUP)).toBe(46);
+	expect(await backedUp(page)).toBe(46);
 	const settings = await openSettings(page, 'Data');
 	await settings.getByRole('button', { name: 'Delete…' }).click();
 	const confirm = page.getByRole('dialog', { name: /^Delete / });
@@ -336,11 +354,13 @@ test('deleting the only profile leaves the backup file as it was', async ({ page
 	await page.reload();
 	await expectNoProfile(page);
 	await page.waitForTimeout(3500);
-	expect(await transactionsIn(page, BACKUP)).toBe(46);
-	// the next change (in a new profile) is backed up as usual
+	const before = await backups(page);
+	expect(Object.values(before)).toEqual([46]);
+	// the next change (in a new profile) is backed up as usual, into that profile's file
 	await makeProfile(page);
 	await addTransaction(page, 'Starting over');
-	await expect.poll(() => transactionsIn(page, BACKUP), { timeout: 8000 }).toBe(1);
+	await expect.poll(async () => Object.values(await backups(page)).sort()).toEqual([1, 46]);
+	expect(await backups(page)).toMatchObject(before);
 });
 
 test('the backup can be turned off', async ({ page }) => {
@@ -373,13 +393,51 @@ test('a backup is no export: importing the exported file later keeps the changes
 	await expect(page.getByRole('status')).toContainText('Exported.');
 
 	await addTransaction(page, 'Only on the desktop');
-	await expect.poll(() => transactionsIn(page, BACKUP), { timeout: 8000 }).toBe(48);
+	await expect.poll(() => backedUp(page), { timeout: 8000 }).toBe(48);
 	// the phone's file comes back unchanged
 	await fileAction(page, 'Import');
 	const dialog = page.getByRole('dialog', { name: 'Import “phone.json”' });
 	await expect(dialog).toContainText('Nothing new');
 	await dialog.getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByText('48 transactions')).toBeVisible();
+});
+
+test('a profile’s backup file goes back into that profile, or into a new one once it’s deleted', async ({ page }) => {
+	await importFile(page);
+	await chooseBackup(page);
+	const [file] = Object.keys(await backups(page));
+	const name = file!.split('/').at(-1)!;
+	let settings = await openSettings(page, 'Data');
+	await settings.getByRole('button', { name: 'New profile…' }).click();
+	await settings.getByRole('textbox', { name: 'New profile' }).fill('Other');
+	await settings.getByRole('button', { name: 'Make' }).click();
+	await expect(settings.getByRole('textbox', { name: 'Profile', exact: true })).toHaveValue('Other');
+	await page.keyboard.press('Escape');
+	await expect(page.getByText('46 transactions')).toBeHidden();
+
+	await onFake(page, 'fake.dialogPath = arg', file);
+	await fileAction(page, 'Import');
+	let dialog = page.getByRole('dialog', { name: `Import “${name}”` });
+	await expect(dialog).toContainText('Into “Mine”');
+	await expect(dialog).toContainText('Nothing new');
+	await dialog.getByRole('button', { name: 'Import' }).click();
+	await expect(page.getByText('46 transactions')).toBeVisible();
+	settings = await openSettings(page, 'Data');
+	await expect(settings.getByRole('textbox', { name: 'Profile', exact: true })).toHaveValue('Mine');
+
+	await settings.getByRole('button', { name: 'Delete Mine…' }).click();
+	const confirm = page.getByRole('dialog', { name: /^Delete / });
+	await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(confirm).toBeHidden();
+	await expect(settings.getByRole('textbox', { name: 'Profile', exact: true })).toHaveValue('Other');
+	await page.keyboard.press('Escape');
+	await fileAction(page, 'Import');
+	dialog = page.getByRole('dialog', { name: `Import “${name}”` });
+	await expect(dialog).toContainText('Into a new profile “Imported”');
+	await dialog.getByRole('button', { name: 'Import' }).click();
+	await expect(page.getByText('46 transactions')).toBeVisible();
+	settings = await openSettings(page, 'Data');
+	await expect(settings.getByRole('textbox', { name: 'Profile', exact: true })).toHaveValue('Imported');
 });
 
 test('closing while a change is still being saved backs it up', async ({ page }) => {
@@ -393,7 +451,7 @@ test('closing while a change is still being saved backs it up', async ({ page })
 		(window as unknown as { fake: Fake }).fake.fire('tauri://close-requested');
 	});
 	await expect.poll(async () => (await fakeState(page)).destroyed).toBe(true);
-	expect(await transactionsIn(page, BACKUP)).toBe(47);
+	expect(await backedUp(page)).toBe(47);
 });
 
 test('a name typed without .json still asks before replacing that file', async ({ page }) => {
@@ -440,8 +498,8 @@ test('an installed copy: Update writes the backup first, then installs', async (
 	await page.getByRole('button', { name: 'Update', exact: true }).click();
 	await expect.poll(async () => (await fakeState(page)).log.at(-1)).toBe('updater_install');
 	const log = (await fakeState(page)).log;
-	expect(log.lastIndexOf(`write ${BACKUP}`)).toBeLessThan(log.indexOf('updater_install'));
-	expect(await transactionsIn(page, BACKUP)).toBe(47);
+	expect(log.map((l) => BACKUP_FILE.test(l.replace(/^write /, ''))).lastIndexOf(true)).toBeLessThan(log.indexOf('updater_install'));
+	expect(await backedUp(page)).toBe(47);
 });
 
 const SETTINGS_KEY = 'cashguard-settings-v1';
@@ -460,7 +518,7 @@ test('the first start with Keel’s settings file writes it from the stored sett
 	const settings = await openSettings(page, 'App');
 	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
 	await switchSettings(settings, 'Data');
-	await expect(settings).toContainText(BACKUP);
+	await expect(settings).toContainText(SHOWN_BACKUP);
 });
 
 test('Keel’s settings file wins over the stored settings (Keel changed it while the app was closed)', async ({ page }) => {
@@ -469,7 +527,7 @@ test('Keel’s settings file wins over the stored settings (Keel changed it whil
 	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
 	await switchSettings(settings, 'Data');
 	await expect(settings.getByRole('region', { name: 'Data' })).toBeVisible();
-	await expect(settings).not.toContainText(BACKUP);
+	await expect(settings).not.toContainText(SHOWN_BACKUP);
 	// the app's own settings follow (the mirror)
 	expect(await ownSettings(page)).toMatchObject({ updates: 'ask', backupPath: null });
 
@@ -486,7 +544,7 @@ test('without Keel’s settings commands the app keeps its own settings', async 
 	const settings = await openSettings(page, 'App');
 	await expect(settings.getByRole('radiogroup', { name: 'Updates' }).getByRole('radio', { name: 'Manual' })).toBeChecked();
 	await switchSettings(settings, 'Data');
-	await expect(settings).toContainText(BACKUP);
+	await expect(settings).toContainText(SHOWN_BACKUP);
 });
 
 /** Runs `body` on IndexedDB's keyval store (where the browser and older desktop versions keep the data) */
