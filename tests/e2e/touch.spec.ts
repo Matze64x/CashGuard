@@ -104,7 +104,7 @@ test('filtering, the due inbox, settings and devices are reachable by touch', as
 	await page.getByRole('button', { name: 'Settings' }).tap();
 	await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Sync', exact: true }).tap();
 	await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'Sync' })).toBeVisible();
-	await page.getByRole('dialog').getByRole('button', { name: 'Done' }).tap();
+	await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).tap();
 	// a tapped button doesn't stay lit up (phones keep it "hovered" until the next tap elsewhere)
 	const accent = await page.evaluate(() => {
 		const probe = document.body.appendChild(document.createElement('div'));

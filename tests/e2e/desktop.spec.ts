@@ -492,7 +492,7 @@ test('an installed copy: Update writes the backup first, then installs', async (
 	await chooseBackup(page);
 	const settings = await openSettings(page, 'App');
 	await settings.getByRole('radio', { name: 'Manual' }).check();
-	await settings.getByRole('button', { name: 'Done' }).click();
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	// (within the backup's 3 seconds)
 	await addTransaction(page, 'Just before the update');
 	await page.getByRole('button', { name: 'Update', exact: true }).click();

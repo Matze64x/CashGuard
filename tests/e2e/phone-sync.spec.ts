@@ -112,7 +112,7 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		await page.getByRole('button', { name: 'Settings' }).click();
 		await dialog.getByRole('button', { name: 'Sync', exact: true }).click();
 		await expect(dialog.getByRole('button', { name: 'Pair with a PC' })).toBeDisabled();
-		await dialog.getByRole('button', { name: 'Done' }).click();
+		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 		await syncSwitch.check();
 		await expect(syncState).toHaveText('Not paired');
 		await page.getByRole('button', { name: 'Settings' }).click();
@@ -124,7 +124,7 @@ test('a phone pairs with a PC by its code, syncs both ways, and reconnects by it
 		// (filtered: a quick sync's "Synced with Test PC" notice can show in the dialog too)
 		await expect(dialog.getByRole('status').filter({ hasText: 'Paired with' }).or(dialog.getByRole('alert'))).toContainText('Paired with Test PC', { timeout: 20_000 });
 		await expect(dialog.getByText('connected', { exact: true })).toBeVisible();
-		await dialog.getByRole('button', { name: 'Done' }).click();
+		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
 		// the PC's data arrives
 		await expect(page.getByText('46 transactions')).toBeVisible();
