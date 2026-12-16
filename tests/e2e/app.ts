@@ -1,32 +1,10 @@
 /** Helpers shared by the end-to-end tests. */
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Waits until the data is loaded: only then do shortcuts and the file actions work */
 export async function waitForApp(page: Page) {
 	// (the views are only rendered once the data is loaded)
 	await expect(page.getByRole('listbox', { name: 'Transactions' })).toBeAttached();
-}
-
-/**
- * Picks `path` in the file chooser that `open` brings up (the app's hidden file input). Automated
- * Firefox now and then never finishes a file picker (its `cancel` event doesn't arrive, though the
- * files are set) and then ignores the page's next `input.click()`: there, once the app did click
- * the input, the file is set on it directly. Anywhere else a missing chooser fails.
- */
-export async function chooseFile(page: Page, open: () => Promise<void>, path: string) {
-	const input = page.locator('input[type=file]');
-	await input.evaluate((el) => {
-		el.dataset['clicked'] = '';
-		el.addEventListener('click', () => (el.dataset['clicked'] = 'yes'), { once: true });
-	});
-	const firefox = test.info().project.name === 'firefox';
-	const chooser = page.waitForEvent('filechooser', firefox ? { timeout: 10_000 } : {}).catch(() => null);
-	await open();
-	const opened = await chooser;
-	if (opened) return opened.setFiles(path);
-	expect(firefox, 'no file chooser opened').toBe(true);
-	await expect(input, 'the app opened no file chooser').toHaveAttribute('data-clicked', 'yes');
-	await input.setInputFiles(path);
 }
 
 export type SettingsPane = 'Appearance' | 'Sync' | 'Data' | 'App';

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { makeProfile } from 'keel/test/playwright';
-import { chooseFile, deleteOnlyProfile, exportedName, fileAction, importBanner, openSettings, undoImport, expectNoProfile } from './app';
+import { chooseFile, makeProfile } from 'keel/test/playwright';
+import { deleteOnlyProfile, exportedName, fileAction, importBanner, openSettings, undoImport, expectNoProfile } from './app';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
