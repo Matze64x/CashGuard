@@ -136,7 +136,7 @@
 			{ keys: ['Mod+,'], description: 'Settings', group: 'General', inFields: true, run: () => (settingsOpen = true) },
 			{ keys: ['d'], description: 'Enter the due recurring transactions', group: 'General', when: () => !busy && workspace.hasProfile && dueCount > 0, run: () => (inboxOpen = true) },
 			...SECTIONS.map((s) => ({ keys: [s.keys], description: `Go to ${s.label.toLowerCase()}`, group: 'General', run: () => (section = s.id) })),
-			{ keys: ['Mod+o'], description: 'Import a file', group: 'File', inFields: true, when: () => !busy && workspace.hasProfile, run: importFile },
+			{ keys: ['Mod+o'], description: 'Import a file', group: 'File', inFields: true, when: () => !busy && workspace.ready, run: importFile },
 			{ keys: ['Mod+s'], description: 'Export the file', group: 'File', inFields: true, when: () => !busy && workspace.hasProfile, run: exportFile },
 		]),
 	);
@@ -182,12 +182,12 @@
 		});
 	}
 
-	function applyImport() {
+	function applyImport(name: 'here' | 'file') {
 		const chosen = candidate;
 		closeDialog();
 		if (chosen?.ok) {
 			void run(async () => {
-				await workspace.applyImport(chosen);
+				await workspace.applyImport(chosen, { name });
 				// (the banner says so and offers Undo import: UndoImportNotice)
 				return null;
 			});
@@ -225,7 +225,7 @@
 		<p class="notice error" role="alert">Your data can't be loaded: {loadError}{workspace.unreadable ? ' To start over, clear it in Settings.' : ''}</p>
 	{:else if workspace.ready && !workspace.hasProfile}
 		<!-- (data is always in a profile: a new install or one whose last profile was deleted makes one, or syncs) -->
-		<NoProfile {workspace} />
+		<NoProfile {workspace} onimport={importFile} />
 	{:else if workspace.ready}
 		<!-- each view stays mounted (keeps its selection and search); only the shown one is active -->
 		<div hidden={section !== 'transactions'}>

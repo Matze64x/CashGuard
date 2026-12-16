@@ -402,7 +402,7 @@ test('a backup is no export: importing the exported file later keeps the changes
 	await expect(page.getByText('48 transactions')).toBeVisible();
 });
 
-test('a profile’s backup file goes back into that profile, or into a new one once it’s deleted', async ({ page }) => {
+test('a profile’s backup file goes back into that profile, or brings it back by name once it’s deleted', async ({ page }) => {
 	await importFile(page);
 	await chooseBackup(page);
 	const [file] = Object.keys(await backups(page));
@@ -418,7 +418,7 @@ test('a profile’s backup file goes back into that profile, or into a new one o
 	await onFake(page, 'fake.dialogPath = arg', file);
 	await fileAction(page, 'Import');
 	let dialog = page.getByRole('dialog', { name: `Import “${name}”` });
-	await expect(dialog).toContainText('Into “Mine”');
+	await expect(dialog).toContainText('Merge into “Mine”');
 	await expect(dialog).toContainText('Nothing new');
 	await dialog.getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByText('46 transactions')).toBeVisible();
@@ -433,11 +433,11 @@ test('a profile’s backup file goes back into that profile, or into a new one o
 	await page.keyboard.press('Escape');
 	await fileAction(page, 'Import');
 	dialog = page.getByRole('dialog', { name: `Import “${name}”` });
-	await expect(dialog).toContainText('Into a new profile “Imported”');
+	await expect(dialog).toContainText('Into a new profile “Mine”');
 	await dialog.getByRole('button', { name: 'Import' }).click();
 	await expect(page.getByText('46 transactions')).toBeVisible();
 	settings = await openSettings(page, 'Data');
-	await expect(settings.getByRole('textbox', { name: 'Profile', exact: true })).toHaveValue('Imported');
+	await expect(settings.getByRole('textbox', { name: 'Profile', exact: true })).toHaveValue('Mine');
 });
 
 test('closing while a change is still being saved backs it up', async ({ page }) => {

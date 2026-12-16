@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 const FIXTURE = fileURLToPath(new URL('../fixtures/edge-cases.json', import.meta.url));
 const fixtureText = () => readFileSync(FIXTURE, 'utf8');
 
+/** An exported file without the profile block Keel puts first (Keel takes it off again on import) */
+const withoutProfile = (text: string) => text.replace(/^ {4}"profile": \{.*\},\n/m, '');
+
 async function importFile(page: Page, path: string) {
 	const chooser = page.waitForEvent('filechooser');
 	await fileAction(page, 'Import');
@@ -48,7 +51,10 @@ test('import, persist, export and undo', async ({ page }) => {
 		await fileAction(page, 'Export');
 		const file = await download;
 		expect(file.suggestedFilename()).toBe('edge-cases.json');
-		expect(readFileSync(await file.path(), 'utf8')).toBe(fixtureText());
+		// (plus the profile block Keel adds, which it takes off again on import)
+		const text = readFileSync(await file.path(), 'utf8');
+		expect((JSON.parse(text) as { profile: { name: string } }).profile.name).toBe('Mine');
+		expect(withoutProfile(text)).toBe(fixtureText());
 	}
 
 	// undo (the banner after the import) restores the empty state including the file name, also after a reload
@@ -167,7 +173,7 @@ test('on touch devices, export uses the share sheet', async ({ page }) => {
 	await expect(page.getByRole('status').filter({ hasText: 'Exported' })).toBeVisible();
 	const shared = await page.evaluate(() => (window as unknown as { shared: { name: string; text: string } }).shared);
 	expect(shared.name).toBe('edge-cases.json');
-	expect(shared.text).toBe(fixtureText());
+	expect(withoutProfile(shared.text)).toBe(fixtureText());
 });
 
 test('if saving fails, nothing changes and the error is shown', async ({ page }) => {
@@ -218,6 +224,103 @@ test('deleting the only profile: asks first, deletes it with no undo, also while
 	await expectNoProfile(page);
 	await page.reload();
 	await expectNoProfile(page);
+});
+
+/** Exports (by download) and returns the file's path */
+async function exportTo(page: Page): Promise<string> {
+	const download = page.waitForEvent('download');
+	await fileAction(page, 'Export');
+	const file = await download;
+	const path = test.info().outputPath(file.suggestedFilename());
+	await file.saveAs(path);
+	return path;
+}
+
+const shownProfile = async (page: Page) => {
+	const settings = await openSettings(page, 'Data');
+	const name = await settings.getByRole('textbox', { name: 'Profile', exact: true }).inputValue();
+	await page.keyboard.press('Escape');
+	return name;
+};
+
+test('a file without a profile block goes into the shown profile, or into a new “Imported” one when there is none', async ({ page }) => {
+	await page.goto('/');
+	await expectNoProfile(page);
+	// (NoProfile offers importing)
+	const chooser = page.waitForEvent('filechooser');
+	await page.getByRole('button', { name: 'import a backup' }).click();
+	await (await chooser).setFiles(FIXTURE);
+	const dialog = page.getByRole('dialog', { name: 'Import “edge-cases.json”' });
+	await expect(dialog).toContainText('Into a new profile “Imported”');
+	await dialog.getByRole('button', { name: 'Import' }).click();
+	await expect(page.getByText('46 transactions')).toBeVisible();
+	expect(await shownProfile(page)).toBe('Imported');
+
+	await importFile(page, variant(test.info().outputPath('more.json'), (doc) => {
+		doc.Transactions[0]!.Description = 'Changed';
+		doc.Transactions[0]!.Edited = '01.01.2030 00:00:00';
+	}));
+	const more = page.getByRole('dialog', { name: 'Import “more.json”' });
+	await expect(more).toContainText('Transactions: 1 changed');
+	await expect(more).not.toContainText('Into');
+	await more.getByRole('button', { name: 'Import' }).click();
+	await expect(page.getByText('Changed', { exact: true })).toBeVisible();
+});
+
+test('an export brings its profile back after it was deleted, by name', async ({ page }) => {
+	test.skip(!!test.info().project.use.hasTouch, 'export shares on touch devices');
+	await page.goto('/');
+	await makeProfile(page, 'Household');
+	await importFile(page, FIXTURE);
+	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
+	await expect(page.getByText('46 transactions')).toBeVisible();
+	const exported = await exportTo(page);
+	const doc = JSON.parse(readFileSync(exported, 'utf8')) as { profile: { name: string } };
+	expect(doc.profile.name).toBe('Household');
+
+	await deleteOnlyProfile(page);
+	await page.keyboard.press('Escape');
+	await expectNoProfile(page);
+	// (Mod+O works without a profile too)
+	const chooser = page.waitForEvent('filechooser');
+	await page.keyboard.press('ControlOrMeta+o');
+	await (await chooser).setFiles(exported);
+	const dialog = page.getByRole('dialog', { name: 'Import “edge-cases.json”' });
+	await expect(dialog).toContainText('Into a new profile “Household”');
+	await dialog.getByRole('button', { name: 'Import' }).click();
+	await expect(page.getByText('46 transactions')).toBeVisible();
+	expect(await shownProfile(page)).toBe('Household');
+});
+
+test('importing an export of a profile renamed since lets you keep either name', async ({ page }) => {
+	test.skip(!!test.info().project.use.hasTouch, 'export shares on touch devices');
+	await page.goto('/');
+	await makeProfile(page, 'Household');
+	await importFile(page, FIXTURE);
+	await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
+	await expect(page.getByText('46 transactions')).toBeVisible();
+	const exported = await exportTo(page);
+	const settings = await openSettings(page, 'Data');
+	await settings.getByRole('textbox', { name: 'Profile', exact: true }).fill('Home');
+	await settings.getByRole('button', { name: 'Rename' }).click();
+	await page.keyboard.press('Escape');
+	expect(await shownProfile(page)).toBe('Home');
+
+	// keeping the name here (the default) changes nothing
+	await importFile(page, exported);
+	const dialog = page.getByRole('dialog', { name: 'Import “edge-cases.json”' });
+	await expect(dialog).toContainText('Merge into “Home”');
+	await expect(dialog).toContainText('Nothing new');
+	const names = dialog.getByRole('radiogroup', { name: 'Profile name' });
+	await expect(names.getByRole('radio', { name: 'Home' })).toBeChecked();
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toBeHidden();
+	// the file's name
+	await importFile(page, exported);
+	await names.getByRole('radio', { name: 'Household' }).check();
+	await dialog.getByRole('button', { name: 'Import' }).click();
+	await expect(dialog).toBeHidden();
+	await expect.poll(() => shownProfile(page)).toBe('Household');
 });
 
 /** Stores a working copy directly, as if an earlier (or later) version of the app had saved it */

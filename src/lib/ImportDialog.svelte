@@ -4,7 +4,10 @@
 	import { Modal } from 'keel/ui';
 	import type { ImportCandidate } from './workspace.svelte';
 
-	let { candidate, onapply, onclose }: { candidate: ImportCandidate; onapply: () => void; onclose: () => void } = $props();
+	let { candidate, onapply, onclose }: { candidate: ImportCandidate; onapply: (name: 'here' | 'file') => void; onclose: () => void } = $props();
+
+	/** The profile's name after the import: the one here or the file's (only when they differ) */
+	let keepName = $state<'here' | 'file'>('here');
 
 	const REASONS: Record<ConflictReason, string> = {
 		'changed-on-both-sides': 'changed on both sides; the later change is kept',
@@ -65,7 +68,15 @@
 		</div>
 	{:else}
 		{#if candidate.profile}
-			<p class="target">{candidate.profile.pid === null ? 'Into a new profile' : 'Into'} “{candidate.profile.name}”</p>
+			{@const into = candidate.profile}
+			<p class="target">{into.pid === null ? 'Into a new profile' : 'Merge into'} “{into.name}”</p>
+			{#if into.nameInFile}
+				<div class="names" role="radiogroup" aria-label="Profile name">
+					<span>Profile name</span>
+					<label><input type="radio" name="keep-name" value="here" bind:group={keepName} /> {into.name}</label>
+					<label><input type="radio" name="keep-name" value="file" bind:group={keepName} /> {into.nameInFile}</label>
+				</div>
+			{/if}
 		{/if}
 		{#each warnings as warning (warning)}
 			<p class="warning" role="alert">{warning}</p>
@@ -97,7 +108,7 @@
 			<!-- with warnings, canceling is the suggested action (and has the focus) -->
 			<!-- svelte-ignore a11y_autofocus -->
 			<button class:primary={warnings.length > 0} onclick={onclose} autofocus>Cancel</button>
-			<button class:primary={warnings.length === 0} class:danger={warnings.length > 0} onclick={onapply}>Import</button>
+			<button class:primary={warnings.length === 0} class:danger={warnings.length > 0} onclick={() => onapply(keepName)}>Import</button>
 		</div>
 	{/if}
 </Modal>
@@ -110,6 +121,26 @@
 	}
 	.target {
 		font-weight: 600;
+	}
+	.names {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		margin-bottom: 1rem;
+	}
+	.names span {
+		color: var(--muted);
+	}
+	.names label {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	.names input {
+		flex: none;
+		margin: 0;
 	}
 	.error {
 		color: var(--negative);
