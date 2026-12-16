@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { makeProfile } from 'keel/test/playwright';
-import { deleteOnlyProfile, exportedName, fileAction, importBanner, openSettings, undoImport, expectNoProfile } from './app';
+import { chooseFile, deleteOnlyProfile, exportedName, fileAction, importBanner, openSettings, undoImport, expectNoProfile } from './app';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -11,9 +11,7 @@ const fixtureText = () => readFileSync(FIXTURE, 'utf8');
 const withoutProfile = (text: string) => text.replace(/^ {4}"profile": \{.*\},\n/m, '');
 
 async function importFile(page: Page, path: string) {
-	const chooser = page.waitForEvent('filechooser');
-	await fileAction(page, 'Import');
-	await (await chooser).setFiles(path);
+	await chooseFile(page, () => fileAction(page, 'Import'), path);
 }
 
 /** Writes a variant of the fixture (any valid JSON is fine for importing) and returns its path. */
@@ -247,9 +245,7 @@ test('a file without a profile block goes into the shown profile, or into a new 
 	await page.goto('/');
 	await expectNoProfile(page);
 	// (NoProfile offers importing)
-	const chooser = page.waitForEvent('filechooser');
-	await page.getByRole('button', { name: 'import a backup' }).click();
-	await (await chooser).setFiles(FIXTURE);
+	await chooseFile(page, () => page.getByRole('button', { name: 'import a backup' }).click(), FIXTURE);
 	const dialog = page.getByRole('dialog', { name: 'Import “edge-cases.json”' });
 	await expect(dialog).toContainText('Into a new profile “Imported”');
 	await dialog.getByRole('button', { name: 'Import' }).click();
@@ -282,9 +278,7 @@ test('an export brings its profile back after it was deleted, by name', async ({
 	await page.keyboard.press('Escape');
 	await expectNoProfile(page);
 	// (Mod+O works without a profile too)
-	const chooser = page.waitForEvent('filechooser');
-	await page.keyboard.press('ControlOrMeta+o');
-	await (await chooser).setFiles(exported);
+	await chooseFile(page, () => page.keyboard.press('ControlOrMeta+o'), exported);
 	const dialog = page.getByRole('dialog', { name: 'Import “edge-cases.json”' });
 	await expect(dialog).toContainText('Into a new profile “Household”');
 	await dialog.getByRole('button', { name: 'Import' }).click();
