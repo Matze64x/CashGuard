@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AppHeader, errorMessage, NoticeMessage, Notices, notices, ShortcutHelp, shortcuts, UndoImportNotice } from 'keel/ui';
+	import { AppHeader, errorMessage, NoticeMessage, Notices, notices, ShortcutHelp, shortcuts, UndoImportNotice, UpdateNotice } from 'keel/ui';
 	import { tick } from 'svelte';
 	import { clock } from './lib/clock.svelte';
 	import DueInbox from './lib/DueInbox.svelte';
@@ -66,8 +66,6 @@
 		const stop = keelSettingsLoaded.then(() => updates.start(() => workspace.settled().then(() => workspace.flushBackup())));
 		return () => void stop.then((f) => f());
 	});
-	/** "New version available" was closed (until the next start) */
-	let updateDismissed = $state(false);
 
 	// raw: a proxy would break the identity check of `candidate.from` in the workspace
 	let candidate = $state.raw<ImportCandidate | null>(null);
@@ -255,16 +253,7 @@
 		<NoticeMessage error ondismiss={() => (workspace.backupError = null)}>The backup file couldn't be written: {workspace.backupError} It's tried again with the next change.</NoticeMessage>
 	{/if}
 	<!-- (not while Settings is open: it has its own Update button, and the notice would show in it) -->
-	{#if updates.available && !updates.manual && keelSettings.updates === 'ask' && !updateDismissed && !settingsOpen}
-		<!-- (with why the last Update failed: else it would only turn back into "Update") -->
-		<NoticeMessage error={!!updates.failure} ondismiss={() => (updateDismissed = true)}>
-			New version available.{#if updates.failure}
-				{updates.failure}{/if}
-			{#snippet actions()}
-				<button class="link" disabled={updates.busy} onclick={() => void updates.apply()}>{updates.updating ? 'Updating…' : 'Update'}</button>
-			{/snippet}
-		</NoticeMessage>
-	{/if}
+	<UpdateNotice {updates} hidden={settingsOpen} />
 </Notices>
 
 {#if shortcuts.helpOpen}
