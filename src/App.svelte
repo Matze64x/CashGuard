@@ -256,8 +256,10 @@
 	{/if}
 	<!-- (not while Settings is open: it has its own Update button, and the notice would show in it) -->
 	{#if updates.available && !updates.manual && keelSettings.updates === 'ask' && !updateDismissed && !settingsOpen}
-		<NoticeMessage ondismiss={() => (updateDismissed = true)}>
-			New version available.
+		<!-- (with why the last Update failed: else it would only turn back into "Update") -->
+		<NoticeMessage error={!!updates.failure} ondismiss={() => (updateDismissed = true)}>
+			New version available.{#if updates.failure}
+				{updates.failure}{/if}
 			{#snippet actions()}
 				<button class="link" disabled={updates.busy} onclick={() => void updates.apply()}>{updates.updating ? 'Updating…' : 'Update'}</button>
 			{/snippet}

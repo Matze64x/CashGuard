@@ -142,6 +142,12 @@ test('manual: Update never stays stuck when the download hangs: it says so and c
 	// not "Updating…" for good: after the download's time limit it says why, and Update works again
 	await expect(settings.getByText(/Can’t update/)).toBeVisible({ timeout: 90_000 });
 	await expect(settings.getByRole('button', { name: 'Update' })).toBeEnabled();
+	// the notice outside Settings says it too
+	await page.keyboard.press('Escape');
+	// (an error: an alert, no longer a status)
+	const failed = page.getByRole('alert').filter({ hasText: 'New version available.' });
+	await expect(failed).toContainText(/Can’t update/);
+	await expect(failed.getByRole('button', { name: 'Update' })).toBeEnabled();
 });
 
 test('automatic: a new version installs in the background and takes over when the app is hidden', async ({ page }) => {
