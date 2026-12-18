@@ -18,7 +18,7 @@ tauri = { version = "2.12.7", features = [] }
 tauri-plugin-dialog = "2"
 # (generate_context! needs it directly once tauri.conf.json has `plugins`)
 serde_json = "1"
-keel = { git = "https://github.com/Matze64x/Keel", rev = "144ec988b076a7535723a43be285bb9159928134", features = ["sync", "updater"] }
+keel = { git = "https://github.com/Matze64x/Keel", rev = "5050d6e240f07da525cd55d7e724860dc1bd08b6", features = ["sync", "updater"] }
 
 # small downloads: the Linux version doesn't bundle its browser engine, so the program is most of it
 [profile.release]
