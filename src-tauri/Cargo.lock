@@ -2616,7 +2616,7 @@ dependencies = [
 [[package]]
 name = "keel"
 version = "0.0.0"
-source = "git+https://github.com/Matze64x/Keel?rev=9ac66ed95eed66aa5d370febd9561d7a89022c38#9ac66ed95eed66aa5d370febd9561d7a89022c38"
+source = "git+https://github.com/Matze64x/Keel?rev=c0f40ab55860ddee0c6620da1b6f45c72c5ad3a2#c0f40ab55860ddee0c6620da1b6f45c72c5ad3a2"
 dependencies = [
  "getrandom 0.3.4",
  "if-addrs",
